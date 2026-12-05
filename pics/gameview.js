@@ -42,6 +42,16 @@
   const dirOf = (offHome) => (offHome === true ? -1 : offHome === false ? 1 : 0);
   // ---- timeouts: a whole number 0..3, or null when not known ----
   function timeouts(n) { const v = toNum(n); if (v === null) return null; return Math.max(0, Math.min(3, Math.round(v))); }
+  // v304: timeouts left. ESPN's competitors carry timeoutsUsed (not left): left = 3 - used, only when a real number came and only when no scoreboard "left" number exists. Else null (nothing drawn).
+  function timeoutsLeft(left, used) { const l = toNum(left); if (l !== null) return timeouts(l); const u = toNum(used); return u === null ? null : timeouts(3 - u); }
+  // v304: current drive vs the team with the ball. ESPN keeps `drives.current` = the previous team's FINISHED drive until the new drive has a play.
+  // cur: a drive from drives() (or null); poss: abbreviation of the team with the ball (scoreboard) or ''.
+  // active = the drive to show as current; last = a finished / other team's drive to list as "Last drive"; fresh = a new drive of `poss` with no plays yet.
+  function driveView(cur, poss) {
+    if (!cur) return { active: null, last: null, fresh: false };
+    if (cur.result || (poss && cur.team && up(cur.team) !== up(poss))) return { active: null, last: cur, fresh: !!poss };
+    return { active: cur, last: null, fresh: false };
+  }
   // ---- line score: quarters 1-4, every overtime period added into one OT column, totals ----
   function lsVals(ls) { return (Array.isArray(ls) ? ls : []).map((x) => (x && typeof x === 'object' ? toNum(x.value !== undefined ? x.value : x.displayValue) : toNum(x))); }
   function lineScore(awayLS, homeLS, awayTot, homeTot) {
@@ -106,7 +116,7 @@
     const one = (t, name) => { const c = t && (t.leaders || []).find((x) => x && x.name === name), p = c && c.leaders && c.leaders[0]; return p ? { who: String((p.athlete && (p.athlete.shortName || p.athlete.displayName)) || ''), val: String(p.displayValue || '') } : null; };
     return (pick.length ? pick : cats.slice(0, 3)).map((c) => ({ name: c.name, label: c.label.replace(/\s*yards$/i, ''), a: one(A, c.name), h: one(H, c.name) })).filter((r) => r.a || r.h);
   }
-  const api = { spotYL, spotText, toGoal, downText, firstDownYL, fieldX, dirOf, timeouts, lineScore, drives, driveLine, playOf, clockText, clockOf, teamStats, leaders };
+  const api = { spotYL, spotText, toGoal, downText, firstDownYL, fieldX, dirOf, timeouts, timeoutsLeft, driveView, lineScore, drives, driveLine, playOf, clockText, clockOf, teamStats, leaders };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
   if (typeof document === 'undefined') { root.OddGV = api; return; }
 
@@ -174,7 +184,7 @@
     if (live) {
       const pid = sit && sit.possession ? String(sit.possession) : ''; if (pid) { if (cH && cH.team && String(cH.team.id) === pid) poss = g.home.abbr; else if (cA && cA.team && String(cA.team.id) === pid) poss = g.away.abbr; }
       if (!poss && cH && cH.possession === true) poss = g.home.abbr; if (!poss && cA && cA.possession === true) poss = g.away.abbr;
-      if (!poss && gs && gs.poss) poss = gs.poss; if (!poss && cur && cur.team) poss = cur.team;
+      if (!poss && gs && gs.poss) poss = gs.poss; if (!poss && cur && cur.team && !cur.result) poss = cur.team;
     }
     const offHome = poss === g.home.abbr ? true : poss === g.away.abbr ? false : null;
     let yl = null, down = null, dist = null, ddRaw = '';
@@ -183,13 +193,14 @@
       if (yl === null && gs) { yl = spotYL({ yardLine: gs.yl }, offHome, teams, fix); if (down === null) { down = toNum(gs.down); dist = toNum(gs.dist); } if (!ddRaw) ddRaw = String(gs.ptxt || ''); }
     }
     const dd = live ? (downText(down, dist, yl, offHome, g.home.abbr, g.away.abbr) || ddRaw) : '';
-    const to = (side) => { const v = sit && sit[side + 'Timeouts'] !== undefined ? sit[side + 'Timeouts'] : gs ? gs[side === 'home' ? 'hto' : 'ato'] : null; return live ? timeouts(v) : null; };
+    const to = (side) => { const v = sit && sit[side + 'Timeouts'] !== undefined ? sit[side + 'Timeouts'] : gs ? gs[side === 'home' ? 'hto' : 'ato'] : null, c = side === 'home' ? cH : cA; return live ? timeoutsLeft(v, c && c.timeoutsUsed) : null; };
     const note = j && ((j.header && j.header.gameNote) || (h && Array.isArray(h.notes) && h.notes[0] && h.notes[0].headline)) || '';
     const tv = (g.tv && g.tv.length ? g.tv : (h && Array.isArray(h.broadcasts) ? h.broadcasts.map((b) => b && b.media && b.media.shortName).filter(Boolean) : [])).slice(0, 3);
     const vn = j && j.gameInfo && j.gameInfo.venue, venue = vn ? [vn.fullName, vn.address && [vn.address.city, vn.address.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : '';
     const ls = h ? lineScore(cA && cA.linescores, cH && cH.linescores, cA && cA.score, cH && cH.score) : null;
     const clock = pre ? new Date(g.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : post ? (st ? clockText(st) : 'Final') : st ? clockText(st) : String(g.detail || 'Live').replace(/^(\d{1,2}:\d\d) - (.+)$/, '$2 $1');
-    return { g, j, h, teams, live, pre, post, as: sc(cA, g.away), hs: sc(cH, g.home), poss, offHome, yl, down, dist, dd, ato: to('away'), hto: to('home'), note: String(note || ''), tv, venue, ls, clock, dl, cur };
+    const dv = live ? driveView(cur, poss) : { active: cur, last: null, fresh: false };
+    return { g, j, h, teams, live, pre, post, as: sc(cA, g.away), hs: sc(cH, g.home), poss, offHome, yl, down, dist, dd, ato: to('away'), hto: to('home'), note: String(note || ''), tv, venue, ls, clock, dl, cur, active: dv.active, last: dv.last, fresh: dv.fresh };
   }
   // ---- pieces ----
   const lineTxt = (g) => { try { return lineText(g); } catch (e) { return ''; } };
@@ -224,10 +235,10 @@
       + `<div class="gvcap">Blue line = line of scrimmage, yellow = first down, arrow = where ${M.poss ? esc(M.poss) : 'the offense'} is going. Drawn by Oddable from ESPN's ball spot.</div>`;
   }
   function playHtml(p) { return `<div class="gvpl${p.score ? ' sc' : ''}"><div class="h"><span>${p.score ? '<span class="gvpill">SCORE</span>' : ''}${esc(p.dd || p.type || '')}</span><span class="n">${esc(p.clock)}${p.score && p.as !== null && p.hs !== null ? ' · ' + esc(CT.away) + ' ' + esc(p.as) + '–' + esc(p.hs) + ' ' + esc(CT.home) : ''}</span></div><div>${esc(p.text)}</div></div>`; }
-  function driveRow(d, key) {
+  function driveRow(d, key, lead) {
     const open = S.open.has(key), meta = [d.n !== null ? d.n + ' play' + (d.n === 1 ? '' : 's') : '', d.yds !== null ? d.yds + ' yds' : '', d.time].filter(Boolean).join(' · ');
     const body = open ? `<div class="gvdx" id="gvdx-${esc(key)}">${d.plays.length ? d.plays.map(playHtml).join('') : '<div class="gvmsg">No plays listed for this drive.</div>'}<button type="button" class="gvbtn" data-drv="${esc(key)}" data-k="cl-${esc(key)}">‹ Collapse</button></div>` : '';
-    return `<button type="button" class="gvdr" data-drv="${esc(key)}" data-k="dr-${esc(key)}" aria-expanded="${open}" aria-controls="gvdx-${esc(key)}"><span class="l"><b>${esc(d.team || '–')}</b> · <span class="r">${esc(d.result || (d.cur ? 'In progress' : ''))}</span></span><span class="n">${esc(meta)}</span></button>${body}`;
+    return `<button type="button" class="gvdr" data-drv="${esc(key)}" data-k="dr-${esc(key)}" aria-expanded="${open}" aria-controls="gvdx-${esc(key)}"><span class="l"><b>${lead ? esc(lead) + ' · ' : ''}${esc(d.team || '–')}</b> · <span class="r">${esc(d.result || (d.cur ? 'In progress' : ''))}</span></span><span class="n">${esc(meta)}</span></button>${body}`;
   }
   function lsTable(M) {
     const L = M.ls; if (!L) return ''; const g = M.g, cell = (v) => (v === null ? '' : esc(v));
@@ -240,19 +251,22 @@
     if (M.pre) return `<section class="gvc"><h3>Kickoff</h3><div class="gvrow"><span class="l">${esc(new Date(g.start).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span></div>${M.venue ? `<div class="gvrow"><span class="l">${esc(M.venue)}</span></div>` : ''}<div class="gvmsg" style="margin-top:6px">Game has not started.</div></section>${S.err ? failNote() : ''}`;
     const left = [], right = [];
     if (M.live && (M.poss || M.dd)) {
-      const dl = driveLine(M.cur && M.cur.team === M.poss ? M.cur : null);
+      const dl = driveLine(M.active && M.active.team === M.poss ? M.active : null);
       left.push(`<section class="gvc"><div class="gvsit"><b>${M.poss ? '🏈 ' + esc(M.poss) + ' ball' : ''}</b><b>${esc(M.dd)}</b>${dl ? `<span>Drive: ${esc(dl)}</span>` : ''}</div></section>`);
     }
     if (M.live && num(M.yl)) left.push(`<section class="gvc">${field(M)}</section>`);
-    if (M.live && M.cur && M.cur.plays.length) {
-      const pl = M.cur.plays.slice().reverse(), shown = S.curAll ? pl : pl.slice(0, 3);
-      left.push(`<section class="gvc"><h3>Current drive${M.cur.team ? ' · ' + esc(M.cur.team) : ''}</h3>${shown.map(playHtml).join('')}${pl.length > 3 ? `<button type="button" class="gvbtn" data-act="curall" data-k="curall" aria-expanded="${!!S.curAll}">${S.curAll ? 'Show fewer' : 'Show the whole drive (' + pl.length + ' plays)'}</button>` : ''}</section>`);
+    if (M.live && (M.fresh || (M.active && !M.active.plays.length))) {
+      const t = M.fresh ? M.poss : M.active.team; // v304: the new drive has no play yet (ESPN still sends the finished one as drives.current)
+      left.push(`<section class="gvc"><h3>Current drive${t ? ' · ' + esc(t) : ''}</h3><div class="gvmsg">New drive: no plays yet</div>${M.dd ? `<div class="gvrow"><span class="l">Starting spot</span><span class="n">${esc(M.dd)}</span></div>` : ''}</section>`);
+    } else if (M.live && M.active && M.active.plays.length) {
+      const pl = M.active.plays.slice().reverse(), shown = S.curAll ? pl : pl.slice(0, 3);
+      left.push(`<section class="gvc"><h3>Current drive${M.active.team ? ' · ' + esc(M.active.team) : ''}</h3>${shown.map(playHtml).join('')}${pl.length > 3 ? `<button type="button" class="gvbtn" data-act="curall" data-k="curall" aria-expanded="${!!S.curAll}">${S.curAll ? 'Show fewer' : 'Show the whole drive (' + pl.length + ' plays)'}</button>` : ''}</section>`);
     }
     right.push(lsTable(M));
     const scoring = M.dl.filter((d) => d.score);
     if (scoring.length) right.push(`<section class="gvc"><h3>Scoring drives</h3>${scoring.map((d) => driveRow(d, 's' + d.id)).join('')}</section>`);
     else if (S.sum && Array.isArray(S.sum.scoringPlays) && S.sum.scoringPlays.length && !M.dl.length) right.push(`<section class="gvc"><h3>Scoring plays</h3>${S.sum.scoringPlays.map((p) => playHtml(playOf(Object.assign({ scoringPlay: true }, p), M.teams, app.fix))).join('')}</section>`);
-    if (M.dl.length) right.push(`<section class="gvc"><h3>All drives</h3>${M.dl.slice().reverse().map((d) => driveRow(d, 'a' + d.id)).join('')}</section>`);
+    if (M.dl.length) right.push(`<section class="gvc"><h3>All drives</h3>${M.last ? driveRow(M.last, 'l' + M.last.id, 'Last drive') : ''}${M.dl.slice().reverse().filter((d) => d !== M.last).map((d) => driveRow(d, 'a' + d.id)).join('')}</section>`);
     const body = `<div class="gvwide"><div>${left.join('')}</div><div>${right.join('')}</div></div>`;
     return failNote() + loading() + body + (M.post && !left.length && !right.join('') && S.sum ? '<div class="gvmsg">No game detail from ESPN for this game.</div>' : '');
   }

@@ -114,6 +114,11 @@
    "name": "Golf day",
    "line": "A round at one course: each player logs their own score hole by hole, live leaderboard, Golf GPS for the course.",
    "info": "For a round your group plays together: the commissioner starts a Golf day at a course and picks stroke play gross, stroke play net (each player types their own strokes) or Stableford, over 18, the front 9 or the back 9. Each player logs their own score hole by hole and the leaderboard updates for everyone. Golf GPS shows the course. Skins and match play are not in Golf days yet."
+  },
+  "football-duel": {
+   "name": "Football Duel (Head-to-Head)",
+   "line": "You against one member, live on your own phones: call plays in secret, the matchup decides the yards. Bragging rights only.",
+   "info": "Each snap the offense picks a play and the defense picks a call, both in secret; when both are in, the play runs. 4 quarters of 8 snaps, 25 seconds a call, overtime = next score wins. Play a member (they accept), anyone in the group, or the Oddable Bot. Wins against members move your Duel rating (starts at 1500). The same Head-to-Head card also deals Texas Hold’em poker with play chips."
   }
  },
  "localInfoKey": {
@@ -236,6 +241,18 @@
       "label": "Open the group contest"
      },
      "note": "In a group: Games on the group page, then Picks contest."
+    },
+    {
+     "key": "football-duel",
+     "mode": "own",
+     "status": "now",
+     "results": "live",
+     "start": {
+      "kind": "tile",
+      "tile": "duel",
+      "label": "Open Head-to-Head"
+     },
+     "note": "In a group: Games on the group page, then Head-to-Head."
     },
     {
      "key": "pickem",

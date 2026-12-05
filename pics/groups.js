@@ -189,7 +189,7 @@
   function lookup(code) { const c = normCode(code); cur().code = String(code || ''); if (!c) { err = 'That code is not complete. It has 8 letters and numbers.'; return paint(); } act('preview', { code: c }, async (j) => { const s = cur(); s.code = c; s.pv = j.group; paint(); }); }
   function doJoin() { const s = cur(); act('join', { code: s.code }, async (j) => { s.done = j.pending ? { pending: true, text: j.text || 'Request sent. The commissioner approves who joins.' } : { pending: false, text: 'You joined ' + (j.group ? j.group.name : 'the group') + '.' }; s.gr = j.pending ? null : j.group; H = null; paint(); blStatus(); }); }
   // An invite link (?join=g.<code>) lands here once the person is signed in (index.html grpJoinRun, also through gate.js afterSignIn('group:g:<code>')).
-  function openJoin(code) { WANT = String(code || ''); WANTG = false; open(true); if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} /* v283 (review A4): a join link closes the Calcutta too */ stack = [{ t: 'home' }, { t: 'join', code: WANT }]; err = ''; paint(); if (expired()) return; WANT = ''; lookup(cur().code); }
+  function openJoin(code) { WANT = String(code || ''); WANTG = false; open(true); if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } if (window.OddDuel) { try { window.OddDuel.close(); } catch (x) {} } try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} /* v283 (review A4): a join link closes the Calcutta too */ stack = [{ t: 'home' }, { t: 'join', code: WANT }]; err = ''; paint(); if (expired()) return; WANT = ''; lookup(cur().code); }
 
   // ---------- invite ----------
   async function invite() {
@@ -214,7 +214,7 @@
   function push(v) { err = ''; stack.push(v); paint(); el().scrollTop = 0; }
   // v273 Golf days (a group game): the screens live in pics/golfday.js, fetched the first time a member opens the Golf day tile. It draws inside this
   // overlay and uses the same stack (Back), the same one-call-at-a-time `act` (so an ended account gets the same lock card) and the same classes.
-  let GDL = null; const GDV = '304';
+  let GDL = null; const GDV = '305';
   const GDX = { esc, att, fmtDay, chiDay, addDays, push, back: () => back(), paint: () => paint(), cur, el, act, post, errText, tile, sel, busy: () => busy, setErr: (m) => { err = m || ''; }, me: () => g('odd-name') || '' };
   function gdOpen(gr) {
     push({ t: 'golf', v: 'home', gr });
@@ -233,6 +233,16 @@
     if (window.OddLocal) return go();
     if (!PBL) PBL = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'local.js?v=' + GDV; sc.onload = ok; sc.onerror = () => { PBL = null; sc.remove(); no(); }; document.head.appendChild(sc); });
     busy = true; paintBusy(true); PBL.then(() => { busy = false; paintBusy(false); go(); }, () => { busy = false; paintBusy(false); err = 'Could not load Pickleball. Check your signal and try again.'; paint(); });
+  }
+
+  // v305: Head-to-Head (Football Duel + Poker, play chips): pics/duel.js, server odds-api/duel.js. Fetched the first time a member taps its card, like Pickleball.
+  let DUL = null;
+  function duelOpen(gr) {
+    const from = cur();
+    const go = () => { if (el() && cur() === from && !expired()) window.OddDuel.open({ id: gr.id, name: gr.name }); };
+    if (window.OddDuel) return go();
+    if (!DUL) DUL = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'duel.js?v=' + GDV; sc.onload = ok; sc.onerror = () => { DUL = null; sc.remove(); no(); }; document.head.appendChild(sc); });
+    busy = true; paintBusy(true); DUL.then(() => { busy = false; paintBusy(false); go(); }, () => { busy = false; paintBusy(false); err = 'Could not load Head-to-Head. Check your signal and try again.'; paint(); });
   }
 
   // ---------- v274: the games catalog. A REGISTRY: one entry per game a group can play. Another module adds a game with ONE call:
@@ -267,10 +277,15 @@
     state: (gr) => within(post('/calcutta/list', { g: gr.id }), 12000).then((j) => { const C = Array.isArray(j.calcs) ? j.calcs : [], c = C.find((x) => x.status !== 'closed') || C[0];
       return c ? { k: 'open', text: 'Open · ' + esc(c.name) + ' · ' + esc(CST[c.status] || '') + (C.length > 1 ? ' · ' + C.length + ' Calcuttas' : '') } : { k: 'none', text: 'No Calcutta yet' + (j.comm ? ': start one' : '') }; }),
     open: (gr) => calcOpen(gr) });
+  // v305: Head-to-Head. State: ONE POST /duel/list for the group (duel.js is NOT fetched for it): an invite for me / a live game = Open, else the last result.
+  addGame({ key: 'duel', title: 'Head-to-Head', blurb: 'Football Duel (call plays in secret, 10 to 15 minutes) or Poker with play chips, live against a member or the Oddable Bot on your own phones.',
+    state: (gr) => within(post('/duel/list', { g: gr.id }), 12000).catch((e) => { if (e && e.off) return { soon: true }; throw e; }).then((j) => { if (j.soon) return { k: 'none', hide: true, text: '' }; const E = Array.isArray(j.games) ? j.games : [], inv = E.filter((x) => x.invitedMe), live = E.filter((x) => x.mine && (x.status === 'live' || x.status === 'waiting')), fin = E.filter((x) => x.status === 'over');
+      return inv.length ? { k: 'open', text: inv.length + ' invite' + (inv.length > 1 ? 's' : '') + ' for you' } : live.length ? { k: 'open', text: live.length + ' game' + (live.length > 1 ? 's' : '') + ' going' } : fin.length ? { k: 'finished', text: 'Last one · ' + esc((fin[0].result || {}).text || '') } : { k: 'none', text: 'No games yet: challenge someone' }; }),
+    open: (gr) => duelOpen(gr) });
   const STN ={ none: 'None yet', open: 'Open', finished: 'Finished' };
   function games() {
     const s = cur(), gr = s.gr, st = s.st || {};
-    return '<h1>Games</h1><p class="ogsub">' + (s.pick ? '<b>Pick a game for your group.</b> ' : '') + esc(gr.name) + ' · the games this group can play. Tap one to open it.</p><div class="oggrid ogfit">' + GAMES.map((x) => { const v = st[x.key];
+    return '<h1>Games</h1><p class="ogsub">' + (s.pick ? '<b>Pick a game for your group.</b> ' : '') + esc(gr.name) + ' · the games this group can play. Tap one to open it.</p><div class="oggrid ogfit">' + GAMES.filter((x) => !(st[x.key] && st[x.key].hide)).map((x) => { const v = st[x.key];
       return '<button type="button" class="ogcard ogbtn" data-a="game" data-k="' + att(x.key) + '"><span class="ogrow"><b class="ogname">' + esc(x.title) + '</b><span class="ogbadge' + (v && v.k === 'open' ? ' ogy' : '') + '">' + esc(v ? STN[v.k] || '–' : 'Checking…') + '</span></span><span class="ogmeta">' + esc(x.blurb || '') + '</span>'
         + '<span class="ogmeta">' + (v ? v.text : 'Checking…') + '</span><span class="oggo">Open ›</span></button>'; }).join('') + '</div>';
   }
@@ -406,12 +421,12 @@
   }
   function open(keep) {
     css(); let e = el(); if (!e) { e = document.createElement('div'); e.id = 'ogrp'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Groups'); e.innerHTML = '<div class="ogin0"></div>'; document.body.appendChild(e); e.addEventListener('click', click); window.addEventListener('resize', fit); }
-    fit(); try { if (window.navRender) window.navRender(); } catch (x) {} fit(); if (window.OddLocal) { try { window.OddLocal.fit(); } catch (x) {} }
-    if (keep) return; WANTG = false; if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} /* v283 (review A4): and the Calcutta */ stack = [{ t: 'home' }]; err = ''; paint(); if (!expired()) loadHome(); // the Groups tab again = my groups, Pickleball closed
+    fit(); try { if (window.navRender) window.navRender(); } catch (x) {} fit(); if (window.OddLocal) { try { window.OddLocal.fit(); } catch (x) {} } if (window.OddDuel) { try { window.OddDuel.fit(); } catch (x) {} }
+    if (keep) return; WANTG = false; if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } if (window.OddDuel) { try { window.OddDuel.close(); } catch (x) {} } try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} /* v283 (review A4): and the Calcutta */ stack = [{ t: 'home' }]; err = ''; paint(); if (!expired()) loadHome(); // the Groups tab again = my groups, Pickleball closed
   }
-  function close() { try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} const e = el(); if (!e) return; if (window.OddGolfDay) { try { window.OddGolfDay.stop(); } catch (x) {} } if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } e.remove(); window.removeEventListener('resize', fit); busy = false; try { if (window.navRender) window.navRender(); } catch (x) {} }
+  function close() { try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} const e = el(); if (!e) return; if (window.OddGolfDay) { try { window.OddGolfDay.stop(); } catch (x) {} } if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } if (window.OddDuel) { try { window.OddDuel.close(); } catch (x) {} } e.remove(); window.removeEventListener('resize', fit); busy = false; try { if (window.navRender) window.navRender(); } catch (x) {} }
   // gate.js tells the page when the lock changes (paid, signed out, time ended): the open screen follows without a reload.
-  function lockChanged() { if (!el()) return; if (!g('odd-tok') || g('odd-grp') !== '1') return close(); if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } if (expired()) { try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} } /* calc-live: an ended account sees the lock card, not a Calcutta */ err = ''; paint(); if (!expired()) { if (cur().t === 'join' && cur().code && !cur().pv) lookup(cur().code); else if (!H) loadHome(); } }
+  function lockChanged() { if (!el()) return; if (!g('odd-tok') || g('odd-grp') !== '1') return close(); if (window.OddLocal) { try { window.OddLocal.close(); } catch (x) {} } if (window.OddDuel) { try { window.OddDuel.close(); } catch (x) {} } if (expired()) { try { if (window.oddCalc && window.oddCalc.close) window.oddCalc.close(); } catch (x) {} } /* calc-live: an ended account sees the lock card, not a Calcutta */ err = ''; paint(); if (!expired()) { if (cur().t === 'join' && cur().code && !cur().pv) lookup(cur().code); else if (!H) loadHome(); } }
 
   // ---------- group bets: a NEW bet of a group member is saved on the server first, then it is locked ----------
   const TK = () => (g('odd-tok') || '').slice(-12);

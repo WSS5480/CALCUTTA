@@ -126,6 +126,25 @@ let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
   for (let i = 0; i < 50 && r.j.game.status === 'live'; i++) { const p = r.j.game.pk; if (p.legal) r = await call('steve@x', 'act', { id: p2, action: 'fold' }); else { NOW += 31000; r = await call('steve@x', 'get', { id: p2 }); } }
   ok(r.j.game.status === 'over', 'host ended the table');
 
+  // v305 invite alerts (through My Apps /api/v1/push/send): who gets one, the tag and the link; nothing for bot games; account ids never reach a phone
+  const SENT = []; const ACC = { p1: 'acc1@phone.oddable', p2: 'acc2@phone.oddable', p3: null };
+  D.acct = () => ({ who: (req) => req.headers['x-token'] || null, isOwnerPhone: () => false, maReady: () => true, ma: async (path, b) => { SENT.push(Object.assign({ path }, b)); return { ok: true, status: 200, j: { ok: true, sent: 1 } }; } });
+  const G0 = D.grp(); D.grp = () => Object.assign({}, G0, { memberAccount: async (g, pid) => (g === GROUP ? ACC[pid] || null : null) });
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+  r = await call('steve@x', 'create', { mode: 'football', opp: 'p2' }); await flush(); const ia = r.j.game.id;
+  ok(SENT.length === 1 && SENT[0].path === '/api/v1/push/send' && SENT[0].account === 'acc2@phone.oddable', 'invite alert to Louis only');
+  ok(SENT[0].url === '/?duel=' + GROUP + '.' + ia && /^duel:/.test(SENT[0].tag) && /Steve challenged you/.test(SENT[0].title) && SENT[0].title.length <= 80, 'alert link, tag, words');
+  ok(!JSON.stringify(r.j).includes('phone.oddable'), 'no account id in the answer');
+  SENT.length = 0; await call('louis@x', 'join', { id: ia }); await flush(); ok(SENT.length === 1 && SENT[0].account === 'acc1@phone.oddable' && /accepted/.test(SENT[0].body), 'host told the game is on');
+  SENT.length = 0; await call('steve@x', 'create', { mode: 'football', opp: 'open' }); await flush(); ok(SENT.length === 1 && SENT[0].account === 'acc2@phone.oddable', 'open game: every member with a phone account (Rick has none)');
+  SENT.length = 0; await call('steve@x', 'create', { mode: 'football', opp: 'bot' }); await flush(); ok(SENT.length === 0, 'bot game: no alert');
+  SENT.length = 0; await call('louis@x', 'create', { mode: 'poker', bots: 1 }); await flush(); ok(SENT.length === 1 && SENT[0].account === 'acc1@phone.oddable' && /poker table/.test(SENT[0].title), 'poker table alert');
+  D.acct = () => ({ who: (req) => req.headers['x-token'] || null, isOwnerPhone: () => false, maReady: () => true, ma: async () => ({ ok: false, status: 503, j: {} }) });
+  r = await call('steve@x', 'create', { mode: 'football', opp: 'p2' }); await flush(); ok(r.status === 200, 'My Apps down: the invite still works');
+  D.acct = () => ({ who: (req) => req.headers['x-token'] || null, isOwnerPhone: () => false, maReady: () => true, ma: async (path, b) => { SENT.push(b); return { ok: true, status: 200, j: { sent: 1 } }; } });
+  SENT.length = 0; await call('steve@x', 'create', { mode: 'football', opp: 'p2' }); await flush(); ok(SENT.length === 0, 'paused 10 minutes after a 503');
+  NOW += 601e3; await call('steve@x', 'create', { mode: 'football', opp: 'p2' }); await flush(); ok(SENT.length === 1, 'alerts back after the pause');
+
   // engines
   const t = new PK.Table({ startChips: 100 }); t.sit('a', 'A'); t.sit('b', 'B'); t.startHand();
   ok(PK.best7(['As', 'Ks', 'Qs', 'Js', 'Ts', '2d', '3c']).name === 'Straight Flush', 'royal');

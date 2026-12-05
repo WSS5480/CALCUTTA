@@ -9,7 +9,7 @@
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const att = (x) => esc(String(x == null ? '' : x).replace(/[^\w:.-]/g, ''));
   const expired = () => window.__oddLock === 'expired';
-  let GR = null, stack = [{ t: 'home' }], H = null, G = null, busy = false, err = '', POLL = null, SKEW = 0, ARM = '', LASTKEY = '', TICK = null, RAISE = null;
+  let SHR = '', GR = null, stack = [{ t: 'home' }], H = null, G = null, busy = false, err = '', POLL = null, SKEW = 0, ARM = '', LASTKEY = '', TICK = null, RAISE = null;
   const cur = () => stack[stack.length - 1];
   const el = () => document.getElementById('oduel');
 
@@ -34,7 +34,7 @@
     try { const j = await post(op, b); if (j.game) setGame(j.game); if (after) after(j); } catch (e) { fail(e); if (cur().t === 'game') loadGame(true); }
     busy = false; paintBusy(false); paint();
   }
-  function openGame(id) { G = null; stack.push({ t: 'game', id }); RAISE = null; paint(); loadGame(); }
+  function openGame(id) { SHR = ''; G = null; stack.push({ t: 'game', id }); RAISE = null; paint(); loadGame(); }
 
   // ---------- small pieces ----------
   const secsLeft = (dl) => Math.max(0, Math.ceil((dl - (Date.now() + SKEW)) / 1000));
@@ -86,6 +86,18 @@
       + '<div class="dbox"><p>Any member can sit down until you start (8 seats). Blinds start at 10/20. 30 seconds to act or you check / fold. Last one with chips wins, or you end the table and the biggest stack wins.</p></div>';
   }
 
+  // ---------- v305: Text the challenge (the phone's share sheet: Messages, WhatsApp...; copy where there is none) ----------
+  const shareBtn = (g) => btn('share', '💬 Text the challenge', 'dpri dwide') + (SHR ? '<p class="dmut" role="status">' + SHR + '</p>' : '') + '<p class="dnote">They tap the link to open this game in Oddable. Not in ' + esc(GR.name) + ' yet? The text carries the group\'s invite link too: they join, then tap the game link.</p>';
+  async function share() {
+    const g = G; if (!g) return; const path = '?duel=' + GR.id + '.' + g.id;
+    const join = GR.link ? (window.oddShareUrl ? window.oddShareUrl('?join=g.' + GR.link) : new URL('?join=g.' + GR.link, location.href).href) : '';
+    const what = g.mode === 'football' ? 'challenged you to a Football Duel 🏈' : 'opened a poker table 🃏 (play chips)';
+    const text = (ls('odd-name') || 'A friend') + ' ' + what + ' on Oddable, in "' + GR.name + '".' + (join ? ' Not in the group yet? Join it first: ' + join + ' then tap to play:' : ' Tap to play:');
+    let r = ''; try { r = window.oddShare ? await window.oddShare(path, { title: 'Oddable Head-to-Head', text }) : ''; } catch (e) {}
+    if (!window.oddShare) { const u = new URL(path, location.href).href; try { if (navigator.share) { await navigator.share({ title: 'Oddable Head-to-Head', text, url: u }); r = 'shared'; } else { await navigator.clipboard.writeText(text + ' ' + u); r = 'copied'; } } catch (e) { r = e && e.name === 'AbortError' ? 'cancel' : 'fail'; } }
+    SHR = r === 'shared' ? 'Sent.' : r === 'copied' ? 'Link copied: paste it in a text.' : r === 'fail' ? 'Could not open sharing on this phone.' : ''; paint();
+  }
+
   // ---------- football game ----------
   function fbView(g) {
     const f = g.fb, A = g.seats[0], B = g.seats[1] || { name: '…' }, me = f.mySide;
@@ -117,7 +129,7 @@
     if (g.status === 'waiting') {
       return '<div class="dbox"><p><b>Table open.</b> Members can tap Play on their Head-to-Head screen to sit down. ' + (g.isHost ? 'Start when everyone is in.' : 'The host starts the table.') + '</p></div>'
         + '<div class="dseats">' + g.seats.map((s) => '<div class="dseat"><b>' + (s.bot ? '🤖 ' : '👤 ') + esc(s.name) + '</b><span class="dmut">' + (s.pid === g.host ? 'host' : s.bot ? 'bot' : 'seated') + '</span></div>').join('') + '</div>'
-        + (g.isHost ? '<div class="dbtnrow">' + btn('start', 'Start the table', 'dpri') + (g.seats.length < 8 ? btn('addbot', '+ Add a bot', 'dsec') : '') + '</div>' + confirmBtn('cancel', 'Cancel the table', 'Tap again to cancel') : g.mine ? confirmBtn('leave', 'Leave the table', 'Tap again to leave') : btn('join', 'Sit down', 'dpri dwide', ' data-id="' + att(g.id) + '"'));
+        + (g.isHost ? '<div class="dbtnrow">' + btn('start', 'Start the table', 'dpri') + (g.seats.length < 8 ? btn('addbot', '+ Add a bot', 'dsec') : '') + '</div>' + shareBtn(g) + confirmBtn('cancel', 'Cancel the table', 'Tap again to cancel') : g.mine ? confirmBtn('leave', 'Leave the table', 'Tap again to leave') : btn('join', 'Sit down', 'dpri dwide', ' data-id="' + att(g.id) + '"'));
     }
     const p = g.pk; if (!p) return '<p class="dmut">Loading…</p>';
     const me = p.seats.find((s) => s.id === g.me);
@@ -143,8 +155,8 @@
     const g = G;
     if (!g || g.id !== cur().id) return head('Head-to-Head', '', 'Head-to-Head') + errBox() + '<p class="dmut">Loading…</p>';
     const title = g.mode === 'football' ? '🏈 Football Duel' : '🃏 Poker';
-    const sub = g.mode === 'football' ? g.seats.map((s) => esc(s.name)).join(' vs ') + (g.seats.length < 2 ? ' · waiting for ' + (g.invite === 'open' ? 'anyone in the group' : 'your opponent') : '') : g.seats.length + ' seats · play chips';
-    if (g.mode === 'football' && g.status === 'waiting') return head(title, sub, 'Head-to-Head') + errBox() + '<div class="dbox"><p>' + (g.isHost ? 'Invite sent. The game starts the moment they tap Play.' : 'Tap Play to start.') + '</p></div>' + (g.isHost ? confirmBtn('cancel', 'Cancel the invite', 'Tap again to cancel') : btn('join', 'Play', 'dpri dwide', ' data-id="' + att(g.id) + '"'));
+    const sub = g.mode === 'football' ? g.seats.map((s) => esc(s.name)).join(' vs ') + (g.seats.length < 2 ? (g.isHost ? ' · waiting for ' + (g.invite === 'open' ? 'anyone in the group' : 'your opponent') : ' · challenged you') : '') : g.seats.length + ' seats · play chips';
+    if (g.mode === 'football' && g.status === 'waiting') return head(title, sub, 'Head-to-Head') + errBox() + '<div class="dbox"><p>' + (g.isHost ? 'Invite sent' + (g.invite === 'open' ? ' to everyone in the group' : '') + '. Phones with Oddable alerts on get a ping. The game starts the moment they tap Play.' : 'Tap Play to start.') + '</p></div>' + (g.isHost ? shareBtn(g) + confirmBtn('cancel', 'Cancel the invite', 'Tap again to cancel') : btn('join', 'Play', 'dpri dwide', ' data-id="' + att(g.id) + '"'));
     return head(title, sub, 'Head-to-Head') + errBox() + (g.mode === 'football' ? (g.fb ? fbView(g) : '<div class="dover"><b>' + esc(g.result ? g.result.text : '') + '</b></div>') : pkView(g));
   }
 
@@ -178,6 +190,7 @@
     if (a.startsWith('pk:')) { const act = a.slice(3), amt = act === 'raise' ? +((document.getElementById('draise') || {}).value || RAISE || 0) : undefined; RAISE = null; return run('act', { id: gid, action: act === 'raise' && G.pk && G.pk.legal && amt >= G.pk.legal.maxRaiseTo ? 'allin' : act, amount: amt }); }
     if (['start', 'addbot'].includes(a)) return run(a, { id: gid });
     if (['resign', 'leave', 'cancel', 'end'].includes(a)) { if (armed !== a) return paint(); return run(a, { id: gid }, () => { if (a === 'cancel' || a === 'leave') { stack = [stack[0]]; loadHome(); } }); }
+    if (a === 'share') return share();
     if (a === 'rematch') return run('rematch', { id: gid }, (j) => { stack = [stack[0], { t: 'game', id: j.game.id }]; });
   }
   function input(ev) { if (ev.target.id === 'draise') { RAISE = +ev.target.value; const v = document.getElementById('draisev'); if (v) v.textContent = RAISE.toLocaleString(); } }
@@ -224,7 +237,7 @@
   function mount() { css(); let x = el(); if (x) x.remove(); x = document.createElement('div'); x.id = 'oduel'; x.setAttribute('role', 'dialog'); x.setAttribute('aria-label', 'Head-to-Head'); x.innerHTML = '<div class="din0"></div>'; document.body.appendChild(x); fit(); window.addEventListener('resize', fit); x.addEventListener('click', click); x.addEventListener('input', input); poll(); }
   function shut() { clearInterval(POLL); clearInterval(TICK); window.removeEventListener('resize', fit); const x = el(); if (x) x.remove(); busy = false; }
   window.OddDuel = {
-    open: (gr) => { GR = { id: String(gr.id), name: String(gr.name || '') }; H = null; G = null; err = ''; ARM = ''; stack = [{ t: 'home' }]; mount(); paint(); loadHome(); },
+    open: (gr, gameId) => { GR = { id: String(gr.id), name: String(gr.name || ''), link: String(gr.link || '').replace(/[^A-Za-z0-9]/g, '') }; H = null; G = null; err = ''; ARM = ''; SHR = ''; stack = [{ t: 'home' }]; mount(); paint(); loadHome(); if (gameId && /^[A-Z2-9]{10}$/.test(String(gameId))) openGame(String(gameId)); },
     close: shut, fit, isOpen: () => !!el(),
   };
 })();

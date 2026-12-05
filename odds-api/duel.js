@@ -56,6 +56,28 @@ async function mutate(rowId, init, fn) {
   throw bad(409, 'Busy, try again');
 }
 
+// ---------- phone alerts (v305 invites) ----------
+// Through My Apps (/api/v1/push/send, the same route the bet alerts use: odds-api/betwatch.js). Only phones that turned Oddable alerts on get one.
+// Never blocks the answer: sent after the write, errors only logged. My Apps saying 404 / 405 / 503 pauses alerts for 10 minutes.
+let PUSHDOWN = 0;
+const pushTag = (s) => String(s).replace(/[^A-Za-z0-9:_-]/g, '').slice(0, 64);
+async function alert(gid, pids, title, body, gameId) {
+  if (process.env.DUEL_PUSH === '0' || (PUSHDOWN && D.now() - PUSHDOWN < 600e3)) return 0;
+  let A; try { A = D.acct(); if (typeof A.ma !== 'function' || (A.maReady && !A.maReady())) return 0; } catch (e) { return 0; }
+  let n = 0;
+  for (const pid of pids) {
+    if (!pid || /^bot:/.test(pid)) continue;
+    try {
+      const acct = await D.grp().memberAccount(gid, pid); if (!acct) continue;
+      const r = await A.ma('/api/v1/push/send', { account: acct, title: String(title).slice(0, 80), body: String(body).replace(/\s+/g, ' ').slice(0, 240), tag: pushTag('duel:' + gameId), url: '/?duel=' + gid + '.' + gameId });
+      if (r && (r.status === 404 || r.status === 405 || r.status === 503)) { PUSHDOWN = D.now(); console.log('duel: My Apps cannot send alerts (HTTP ' + r.status + '); paused 10 minutes'); return n; }
+      if (r && r.ok && r.j && Number(r.j.sent) > 0) n++;
+    } catch (e) { console.error('duel alert:', e.message); }
+  }
+  return n;
+}
+const later = (p) => { Promise.resolve(p).catch((e) => console.error('duel alert:', e && e.message)); };
+
 // ---------- the game ----------
 // row data: { id, gid, mode, host, status: waiting|live|over|cancelled, created, touched, seats: [{pid, name, bot, ok}], invite: pid|'open'|null,
 //   fb: { g, calls: {A, B}, deadline, hist: {A: [], B: []}, last }   (seat 0 = side A, seat 1 = side B)
@@ -222,6 +244,11 @@ async function op(o, b, m, gid) {
     }
     await mutate(ROW(id), () => d, () => ({ nochange: true }));
     await idxAdd(gid, id);
+    if (!b.quiet && d.status === 'waiting') {
+      const what = mode === 'football' ? 'challenged you to a Football Duel' : 'opened a poker table (play chips)';
+      const to = d.invite === 'open' ? (await membersOf(gid, me)).map((x) => x.pid) : [d.invite];
+      later(alert(gid, to, '🏈🃏 ' + myName + ' ' + what, (d.invite === 'open' ? 'In ' : 'Group: ') + (m.group || 'your group') + '. Tap to play.', id).then((n) => { if (n) console.log('duel: invite alert to ' + n + ' phone(s)'); }));
+    }
     return { game: view(d, me) };
   }
   const id = String(b.id || ''); if (!ID.test(id)) throw bad(404, MSG.NOT_FOUND);
@@ -231,16 +258,16 @@ async function op(o, b, m, gid) {
     if (tick(d)) return { game: view(await change(gid, id, () => ({ nochange: true })), me) }; // a timer or a bot moved: write it
     return { game: view(d, me) };
   }
-  let out = null;
+  let out = null, joinedNote = null;
   const d = await change(gid, id, (d) => {
     const i = seatOf(d, me);
     if (o === 'join') {
       if (d.status !== 'waiting') throw bad(400, 'This game already started');
       if (i >= 0) return { nochange: true };
-      if (d.mode === 'football') { if (d.invite !== 'open' && d.invite !== me) throw bad(403, 'This game is for someone else'); d.seats.push({ pid: me, name: myName, ok: true }); d.invite = null; fbStart(d); return {}; }
+      if (d.mode === 'football') { if (d.invite !== 'open' && d.invite !== me) throw bad(403, 'This game is for someone else'); d.seats.push({ pid: me, name: myName, ok: true }); d.invite = null; fbStart(d); joinedNote = { to: d.host, text: myName + ' accepted. Game on!' }; return {}; }
       const humans = d.seats.filter((s) => !s.bot).length; if (d.seats.length >= 8) { const bi = d.seats.findIndex((s) => s.bot); if (bi < 0) throw bad(400, 'The table is full (8 seats)'); d.seats.splice(bi, 1); }
       if (humans >= 8) throw bad(400, 'The table is full (8 seats)');
-      d.seats.push({ pid: me, name: myName, ok: true }); return {};
+      d.seats.push({ pid: me, name: myName, ok: true }); joinedNote = { to: d.host, text: myName + ' sat down at your poker table.' }; return {};
     }
     if (o === 'decline') { if (d.status !== 'waiting' || d.invite !== me) throw bad(400, 'Nothing to decline'); d.status = 'cancelled'; d.result = { winner: null, text: myName + ' declined', at: D.now() }; return {}; }
     if (o === 'cancel') { if (d.host !== me) throw bad(403, 'Only the player who made the game can cancel it'); if (d.status !== 'waiting') throw bad(400, 'The game already started: use Resign / Leave'); d.status = 'cancelled'; d.result = { winner: null, text: 'Cancelled', at: D.now() }; return {}; }
@@ -290,6 +317,7 @@ async function op(o, b, m, gid) {
     const other = d.seats.find((s) => s.pid !== me);
     return op('create', d.mode === 'football' ? { mode: 'football', opp: other && other.bot ? 'bot' : other ? other.pid : 'open' } : { mode: 'poker', bots: d.seats.filter((s) => s.bot).length, chips: d.pkOpts && d.pkOpts.startChips }, m, gid);
   }
+  if (joinedNote) later(alert(gid, [joinedNote.to], '🏈🃏 Head-to-Head', joinedNote.text + ' Tap to open.', id));
   out = { game: view(d, me) };
   return out;
 }

@@ -10,6 +10,10 @@
   const att = (x) => esc(String(x == null ? '' : x).replace(/[^\w:.-]/g, ''));
   const expired = () => window.__oddLock === 'expired';
   let SHR = '', GR = null, stack = [{ t: 'home' }], H = null, G = null, busy = false, err = '', POLL = null, SKEW = 0, ARM = '', LASTKEY = '', TICK = null, RAISE = null;
+  const VER = (document.currentScript && /[?&]v=([\w.]+)/.exec(document.currentScript.src || '') || [])[1] || '1';
+  let FXL = null; // v307: the field + replay (pics/duelfx.js), fetched once
+  function fxLoad() { if (window.OddDuelFx || FXL) return; FXL = 1; const sc = document.createElement('script'); sc.src = 'duelfx.js?v=' + VER; sc.onload = () => paint(); sc.onerror = () => { FXL = null; sc.remove(); }; document.head.appendChild(sc); }
+  window.__duelG = () => G;
   const cur = () => stack[stack.length - 1];
   const el = () => document.getElementById('oduel');
 
@@ -98,18 +102,18 @@
     SHR = r === 'shared' ? 'Sent.' : r === 'copied' ? 'Link copied: paste it in a text.' : r === 'fail' ? 'Could not open sharing on this phone.' : ''; paint();
   }
 
+  const sitOf = (b) => { if (!b) return ''; const o = ['', '1st', '2nd', '3rd', '4th'][b.down] || '', y = b.ballOn === 50 ? 'midfield' : b.ballOn < 50 ? 'own ' + b.ballOn : 'opp ' + (100 - b.ballOn); return o + ' & ' + (100 - b.ballOn <= 10 ? 'Goal' : b.toGo) + ' at ' + y; };
   // ---------- football game ----------
   function fbView(g) {
     const f = g.fb, A = g.seats[0], B = g.seats[1] || { name: '…' }, me = f.mySide;
     const nm = (sd) => esc(sd === 'A' ? A.name : B.name);
     const offName = nm(f.offense), my = (sd) => (sd === me ? ' dmine' : '');
-    const sb = '<div class="dscore"><div class="dteam' + my('A') + (f.offense === 'A' ? ' dball' : '') + '"><span>' + nm('A') + '</span><b>' + f.score.A + '</b></div><div class="dclock"><b>' + (f.quarter === 'OT' ? 'OT' : 'Q' + f.quarter) + '</b><span>' + f.playsLeft + ' snap' + (f.playsLeft === 1 ? '' : 's') + ' left</span></div><div class="dteam' + my('B') + (f.offense === 'B' ? ' dball' : '') + '"><span>' + nm('B') + '</span><b>' + f.score.B + '</b></div></div>';
-    // field: 0 = offense's own goal line. Draw from A's view: A drives left -> right.
-    const pos = f.offense === 'A' ? f.ballOn : 100 - f.ballOn, first = Math.min(100, f.ballOn + f.toGo), fpos = f.offense === 'A' ? first : 100 - first;
-    const field = '<div class="dfield" aria-label="' + esc(f.situation) + '"><span class="dez dezl">' + esc((A.name || '').slice(0, 10)) + '</span><span class="dez dezr">' + esc((B.name || '').slice(0, 10)) + '</span>' + [10, 20, 30, 40, 50, 60, 70, 80, 90].map((y) => '<i class="dyd" style="left:' + (8 + y * 0.84) + '%"><em>' + (y > 50 ? 100 - y : y) + '</em></i>').join('') + (g.status === 'live' ? '<i class="dfd" style="left:' + (8 + fpos * 0.84) + '%"></i><i class="dfb" style="left:' + (8 + pos * 0.84) + '%">🏈</i>' : '') + '</div>';
-    const sit = '<p class="dsit"><b>' + esc(f.situation) + '</b> · ' + offName + ' has the ball' + (f.fg != null && f.myRole === 'off' && g.status === 'live' ? ' · field goal ' + Math.round(f.fg * 100) + '%' : '') + '</p>';
+    const rp = !!(window.OddDuelFx && window.OddDuelFx.busy()), sc0 = rp && f.log[1] ? f.log[1].score : rp ? { A: 0, B: 0 } : f.score; // during the replay: the score before the play
+    const sb = '<div class="dscore"><div class="dteam' + my('A') + (f.offense === 'A' ? ' dball' : '') + '"><span>' + nm('A') + '</span><b>' + sc0.A + '</b></div><div class="dclock"><b>' + (f.quarter === 'OT' ? 'OT' : 'Q' + f.quarter) + '</b><span>' + f.playsLeft + ' snap' + (f.playsLeft === 1 ? '' : 's') + ' left</span></div><div class="dteam' + my('B') + (f.offense === 'B' ? ' dball' : '') + '"><span>' + nm('B') + '</span><b>' + sc0.B + '</b></div></div>';
+    const field = '<div id="dfx" class="dfxw">' + (window.OddDuelFx ? '' : '<p class="dmut" style="padding:20px">Loading the field…</p>') + '</div>' + (f.last && !rp ? '<button type="button" class="dreplay" data-a="replay">▶ Watch the replay</button>' : '');
+    const sit = '<p class="dsit"><b>' + esc(rp ? sitOf(f.last.before) : f.situation) + '</b> · ' + offName + ' has the ball' + (f.fg != null && f.myRole === 'off' && g.status === 'live' ? ' · field goal ' + Math.round(f.fg * 100) + '%' : '') + '</p>';
     let last = '';
-    if (f.last) { const L = f.last, big = /TOUCHDOWN|INTERCEPTED|FUMBLE|SAFETY|SACKED|GOOD|BIG PLAY/.test(L.text);
+    if (f.last && !rp) { const L = f.last, big = /TOUCHDOWN|INTERCEPTED|FUMBLE|SAFETY|SACKED|GOOD|BIG PLAY/.test(L.text);
       last = '<div class="dlast' + (big ? ' dbigp' : '') + '"><div class="dvs"><span>' + nm(L.offense) + '<b>' + (PLAY[L.offCall] || ['', L.offCall]).join(' ') + '</b></span><em>vs</em><span>' + nm(L.offense === 'A' ? 'B' : 'A') + '<b>' + (PLAY[L.defCall] || ['', L.defCall]).join(' ') + '</b></span></div><p>' + esc(L.text) + '</p></div>'; }
     let act = '';
     if (g.status === 'live' && me) {
@@ -161,6 +165,7 @@
   }
 
   // ---------- paint / events ----------
+  function WATCH() { const t = setInterval(() => { if (!window.OddDuelFx || !window.OddDuelFx.busy()) { clearInterval(t); paint(); } }, 250); }
   function paintBusy(on) { const x = el(); if (x) x.classList.toggle('dbusy', !!on); }
   function paint() {
     const x = el(); if (!x) return; const s = cur();
@@ -170,6 +175,7 @@
     const sy = x.scrollTop, focusRange = document.activeElement && document.activeElement.id === 'draise';
     if (focusRange) return; // never redraw under a finger on the raise slider
     x.firstChild.innerHTML = html; if (key === LASTKEY) x.scrollTop = sy; else x.scrollTop = 0; LASTKEY = key;
+    if (s.t === 'game' && G && G.mode === 'football' && G.fb) { fxLoad(); const box = document.getElementById('dfx'); if (box && window.OddDuelFx) { const was = window.OddDuelFx.busy(); window.OddDuelFx.mount(box, G); if (!was && window.OddDuelFx.busy()) { const top = Math.max(0, box.getBoundingClientRect().top - x.getBoundingClientRect().top + x.scrollTop - 150); if (Math.abs(x.scrollTop - top) > 40) { x.scrollTop = top; } setTimeout(paint, 30); WATCH(); } } }
   }
   function click(ev) {
     const b = ev.target.closest('[data-a]'); if (!b || busy) return; const a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
@@ -190,6 +196,7 @@
     if (a.startsWith('pk:')) { const act = a.slice(3), amt = act === 'raise' ? +((document.getElementById('draise') || {}).value || RAISE || 0) : undefined; RAISE = null; return run('act', { id: gid, action: act === 'raise' && G.pk && G.pk.legal && amt >= G.pk.legal.maxRaiseTo ? 'allin' : act, amount: amt }); }
     if (['start', 'addbot'].includes(a)) return run(a, { id: gid });
     if (['resign', 'leave', 'cancel', 'end'].includes(a)) { if (armed !== a) return paint(); return run(a, { id: gid }, () => { if (a === 'cancel' || a === 'leave') { stack = [stack[0]]; loadHome(); } }); }
+    if (a === 'replay') { if (window.OddDuelFx && G) { window.OddDuelFx.replay(G); paint(); WATCH(); } return; }
     if (a === 'share') return share();
     if (a === 'rematch') return run('rematch', { id: gid }, (j) => { stack = [stack[0], { t: 'game', id: j.game.id }]; });
   }
@@ -219,7 +226,7 @@
       + R + ' .dcols{display:grid;grid-template-columns:1fr;gap:0 18px}@media(min-width:900px){' + R + ' .dcols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}'
       // football
       + R + ' .dscore{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin:0 0 10px}' + R + ' .dteam{background:var(--gp);border:1px solid var(--gl);border-radius:14px;padding:10px;text-align:center}' + R + ' .dteam span{display:block;font-size:13px;color:var(--gm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' + R + ' .dteam b{font-size:34px;font-variant-numeric:tabular-nums}' + R + ' .dteam.dmine{border-color:var(--gv)}' + R + ' .dteam.dball span::after{content:" 🏈"}' + R + ' .dclock{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 6px}' + R + ' .dclock b{font-size:20px}' + R + ' .dclock span{font-size:12px;color:var(--gm);white-space:nowrap}'
-      + R + ' .dfield{position:relative;height:74px;border-radius:12px;background:repeating-linear-gradient(90deg,#1f7a3a 0 8.4%,#1b6d34 8.4% 16.8%);border:2px solid #ffffff55;overflow:hidden;margin:0 0 6px}' + R + ' .dez{position:absolute;top:0;bottom:0;width:8%;background:#4c1d95;color:#fff;font-size:10px;font-weight:700;writing-mode:vertical-rl;text-orientation:mixed;display:flex;align-items:center;justify-content:center;overflow:hidden}' + R + ' .dezl{left:0;transform:rotate(180deg)}' + R + ' .dezr{right:0}' + R + ' .dyd{position:absolute;top:0;bottom:0;border-left:1px solid #ffffff55}' + R + ' .dyd em{position:absolute;bottom:2px;left:-8px;font-size:10px;color:#ffffffaa;font-style:normal;width:16px;text-align:center}' + R + ' .dfd{position:absolute;top:0;bottom:0;border-left:3px solid #f5c542}' + R + ' .dfb{position:absolute;top:22px;font-size:22px;transform:translateX(-50%);transition:left .6s ease;font-style:normal}'
+      + R + ' .dfxw{position:relative;width:100%;aspect-ratio:16/9;max-height:440px;border-radius:14px;overflow:hidden;border:2px solid #ffffff44;background:#174d2a;margin:0 0 6px}' + R + ' .dfxsvg{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation}' + R + ' .dreplay{background:none;border:0;color:var(--gv);font-weight:700;padding:4px 0;min-height:36px}'
       + R + ' .dsit{margin:6px 0 10px;font-size:14px}' + R + ' .dlast{background:var(--gp2);border:1px solid var(--gl);border-radius:14px;padding:10px 12px;margin:0 0 10px}' + R + ' .dlast.dbigp{border-color:#f5c542}' + R + ' .dlast p{margin:6px 0 0;font-weight:700}' + R + ' .dvs{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--gm)}' + R + ' .dvs span{display:flex;flex-direction:column;min-width:0}' + R + ' .dvs span:last-child{text-align:right}' + R + ' .dvs b{color:var(--gi);font-size:15px}' + R + ' .dvs em{font-style:normal;font-weight:700}'
       + R + ' .dplays{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}' + R + ' .dplay{text-align:left;background:var(--gp);border:1px solid var(--gl);border-radius:14px;padding:10px 12px;min-height:96px;display:flex;flex-direction:column;gap:2px}' + R + ' .dplay:active{border-color:var(--gv);background:var(--gp2)}' + R + ' .dplay .dbig{font-size:26px}' + R + ' .dplay span:last-child{font-size:12px;color:var(--gm)}'
       + R + ' .dtimer{font-variant-numeric:tabular-nums;background:var(--gp2);border-radius:999px;padding:1px 8px;color:var(--gi);font-size:12px}' + R + ' .dpill{background:#4fd18b33;color:var(--gg);border-radius:999px;padding:1px 8px;font-size:12px;text-transform:none;letter-spacing:0}'
@@ -235,7 +242,7 @@
   }
   function fit() { const x = el(), o = document.getElementById('ogrp'); if (!x) return; x.style.left = o ? o.style.left || '0' : '0'; x.style.bottom = o ? o.style.bottom || '0' : '0'; x.style.zIndex = String(1 + (o ? +getComputedStyle(o).zIndex || 45 : 45)); }
   function mount() { css(); let x = el(); if (x) x.remove(); x = document.createElement('div'); x.id = 'oduel'; x.setAttribute('role', 'dialog'); x.setAttribute('aria-label', 'Head-to-Head'); x.innerHTML = '<div class="din0"></div>'; document.body.appendChild(x); fit(); window.addEventListener('resize', fit); x.addEventListener('click', click); x.addEventListener('input', input); poll(); }
-  function shut() { clearInterval(POLL); clearInterval(TICK); window.removeEventListener('resize', fit); const x = el(); if (x) x.remove(); busy = false; }
+  function shut() { try { if (window.OddDuelFx) window.OddDuelFx.stop(); } catch (e) {} clearInterval(POLL); clearInterval(TICK); window.removeEventListener('resize', fit); const x = el(); if (x) x.remove(); busy = false; }
   window.OddDuel = {
     open: (gr, gameId) => { GR = { id: String(gr.id), name: String(gr.name || ''), link: String(gr.link || '').replace(/[^A-Za-z0-9]/g, '') }; H = null; G = null; err = ''; ARM = ''; SHR = ''; stack = [{ t: 'home' }]; mount(); paint(); loadHome(); if (gameId && /^[A-Z2-9]{10}$/.test(String(gameId))) openGame(String(gameId)); },
     close: shut, fit, isOpen: () => !!el(),

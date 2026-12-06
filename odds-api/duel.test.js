@@ -145,6 +145,15 @@ let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
   SENT.length = 0; await call('steve@x', 'create', { mode: 'football', opp: 'p2' }); await flush(); ok(SENT.length === 0, 'paused 10 minutes after a 503');
   NOW += 601e3; await call('steve@x', 'create', { mode: 'football', opp: 'p2' }); await flush(); ok(SENT.length === 1, 'alerts back after the pause');
 
+  // v310 invite pop-up: invites across my groups (GET-free, account level)
+  D.grp = ((G1) => () => Object.assign({}, G1(), { myGroupIds: async () => [GROUP] }))(D.grp);
+  const inv = async (who) => { const req = Readable.from([]); req.url = '/duel/invites'; req.method = 'POST'; req.headers = { 'x-token': who }; let out = {}; const res = { setHeader() {}, set statusCode(v) { out.s = v; }, end(x) { out.b = x; } }; await M.handle(req, res); return { status: out.s, j: JSON.parse(out.b || '{}') }; };
+  r = await call('steve@x', 'create', { mode: 'football', opp: 'p3' }); const ivId = r.j.game.id;
+  let iv = await inv('rick@x'); ok(iv.status === 200 && iv.j.invites.some((x) => x.id === ivId && x.kind === 'duel' && x.direct && x.from === 'Steve'), 'Rick sees Steve\'s invite in the pop-up list');
+  ok(!(await inv('louis@x')).j.invites.some((x) => x.id === ivId), 'Louis does not see an invite meant for Rick');
+  ok(!JSON.stringify(iv.j).includes('@x'), 'no account ids in the pop-up list');
+  await call('rick@x', 'join', { id: ivId }); ok(!(await inv('rick@x')).j.invites.some((x) => x.id === ivId), 'gone once joined');
+
   // engines
   const t = new PK.Table({ startChips: 100 }); t.sit('a', 'A'); t.sit('b', 'B'); t.startHand();
   ok(PK.best7(['As', 'Ks', 'Qs', 'Js', 'Ts', '2d', '3c']).name === 'Straight Flush', 'royal');

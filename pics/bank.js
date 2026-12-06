@@ -27,7 +27,8 @@
     const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'Server said ' + r.status), { status: r.status, expired: !!j.expired, moved: j.moved }); return j;
   }
   const fail = (e) => { err = e && e.expired ? 'Your time has ended. Pay now to unlock your groups.' : (e && e.message) || 'Could not reach Oddable. Check your signal.'; };
-  async function loadHome(quiet, season) { try { H = await post('list', season ? { season } : {}); if (!quiet) err = ''; } catch (e) { if (!quiet) fail(e); } paint(); }
+  let AUTONEW = false; // v310: opened with no game yet -> the commissioner lands on the rules screen (owner: "Need to create the game rules now")
+  async function loadHome(quiet, season) { try { H = await post('list', season ? { season } : {}); if (!quiet) err = ''; if (AUTONEW) { AUTONEW = false; if (H.comm && !H.games.length && stack.length === 1 && cur().t === 'home') stack.push({ t: 'create' }); } } catch (e) { if (!quiet) fail(e); } paint(); }
   async function loadGame(quiet) { const s = cur(); if (s.t !== 'game') return; try { const j = await post(s.tab === 'board' ? 'slate' : 'get', { id: s.id, day: s.day }); C = j.game; if (C.slate) s.day = C.slate.day; if (!quiet) err = ''; } catch (e) { if (!quiet || e.status === 404) fail(e); } paint(); }
   async function run(op, b, after) { if (busy) return; busy = true; paintBusy(true); err = ''; note = '';
     try { const j = await post(op, b); if (j.game) { const keep = C && C.slate; C = j.game; if (!C.slate && keep) C.slate = keep; } if (after) await after(j); } catch (e) { if (e.moved && SLIP) { const l = SLIP.legs.find((x) => x.gid === e.moved.gid && x.mkt === e.moved.mkt && x.side === e.moved.side); if (l) { l.price = e.moved.price; l.line = e.moved.line; } } fail(e); }
@@ -224,5 +225,5 @@
   function fit() { const x = el(), o = document.getElementById('ogrp'); if (!x) return; x.style.left = o ? o.style.left || '0' : '0'; x.style.bottom = o ? o.style.bottom || '0' : '0'; x.style.zIndex = String(1 + (o ? +getComputedStyle(o).zIndex || 45 : 45)); }
   function mount() { css(); let x = el(); if (x) x.remove(); x = document.createElement('div'); x.id = 'obank'; x.setAttribute('role', 'dialog'); x.setAttribute('aria-label', 'The Betters Club'); x.innerHTML = '<div class="bin0"></div>'; document.body.appendChild(x); fit(); window.addEventListener('resize', fit); x.addEventListener('click', click); x.addEventListener('change', change); x.addEventListener('input', input); poll(); }
   function shut() { clearInterval(POLL); window.removeEventListener('resize', fit); const x = el(); if (x) x.remove(); busy = false; }
-  window.OddBank = { open: (gr, gameId) => { GR = { id: String(gr.id), name: String(gr.name || '') }; H = null; C = null; SLIP = null; err = ''; note = ''; stack = [{ t: 'home' }]; mount(); paint(); loadHome(); if (gameId && /^[A-Z2-9]{10}$/.test(String(gameId))) openGame(String(gameId), 'leader'); }, close: shut, fit, isOpen: () => !!el() };
+  window.OddBank = { open: (gr, gameId) => { GR = { id: String(gr.id), name: String(gr.name || '') }; H = null; C = null; SLIP = null; err = ''; note = ''; stack = [{ t: 'home' }]; AUTONEW = !gameId; mount(); paint(); loadHome(); if (gameId && /^[A-Z2-9]{10}$/.test(String(gameId))) openGame(String(gameId), 'leader'); }, close: shut, fit, isOpen: () => !!el() };
 })();

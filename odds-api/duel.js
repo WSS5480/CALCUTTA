@@ -335,11 +335,34 @@ function duelOn(e) { if (PUBLIC()) return true; if (!e) return false;
   try { if (e === 'owner' || D.acct().isOwnerPhone(e)) return true; const T = String(process.env.GROUPS_TESTERS || '').split(',').map((x) => x.trim().toLowerCase()); return T.includes(require('./limits').keyOf(e)); } catch (er) { return false; } }
 async function lapsed(e) { try { const L = require('./local'); return L._lapsed ? await L._lapsed(e) : false; } catch (er) { return false; } }
 
+// v310 invite pop-up: every invite for me across my groups, for the in-app pop-up (pics/index.html inviteCheck). No group in the call: the account's own
+// group list (groups.myGroupIds), each checked with memberCheck. Head-to-Head: waiting games where I am invited (by name, or "anyone"). The Betters Club:
+// games open to join that I am not in (when its switch is on for me). Names, group names and game ids only.
+async function invites(e) {
+  const G = D.grp(), ids = typeof G.myGroupIds === 'function' ? await G.myGroupIds(e) : [], out = [], now = D.now();
+  let bankOk = false; try { bankOk = require('./bank').bankOn(e); } catch (er) {}
+  for (const gid of ids.slice(-30)) {
+    let m = null; try { m = await G.memberCheck(gid, e); } catch (er) {} if (!m) continue;
+    const ix = await D.S.dbGet(IDX(gid)).catch(() => null);
+    for (const id of ((ix && ix.data && ix.data.ids) || []).slice(0, 10)) {
+      const r = await D.S.dbGet(ROW(id)).catch(() => null); const d = r && r.data; if (!d || !d.id) continue; const c = clone(d); tick(c);
+      if (c.status === 'waiting' && seatOf(c, m.pid) < 0 && (c.invite === m.pid || c.invite === 'open')) out.push({ kind: 'duel', mode: c.mode, gid, group: cleanName(m.group || ''), id: c.id, from: cleanName((c.seats[0] || {}).name), at: c.created, direct: c.invite === m.pid });
+    }
+    if (bankOk) { try { const bx = await D.S.dbGet('lock:bankidx:' + gid); for (const id of ((bx && bx.data && bx.data.ids) || []).slice(0, 5)) { const r = await D.S.dbGet('lock:bank:' + id); const c = r && r.data; if (!c || !c.id || c.deleted || c.final) continue;
+      if (!c.players.some((p) => p.pid === m.pid) && now < Date.parse(c.end + 'T23:59:00-06:00')) out.push({ kind: 'bank', gid, group: cleanName(m.group || ''), id: c.id, name: cleanName(c.name, 30), from: cleanName((c.players[0] || {}).name), buyin: c.buyin, bankroll: c.bankroll, at: c.created }); } } catch (er) {} }
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, 10);
+}
+
 async function handle(req, res) {
   const path = req.url.split('?')[0]; if (path !== '/duel' && !path.startsWith('/duel/')) return false;
   const o = path.slice(6), e = signedIn(req);
   if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'content-type, x-token'); res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS'); res.statusCode = 204; res.end(); return true; }
   if (!allowed(e)) { req.resume(); send(res, 403, { error: MSG.OFF, off: true }); return true; }
+  if (o === 'invites') { // the pop-up: Head-to-Head invites only when its switch is on for me, Betters Club games only when that one is
+    req.resume(); if (!e) { send(res, 401, { error: 'Sign in' }); return true; } if (await lapsed(e)) { send(res, 200, { invites: [] }); return true; }
+    if (limited('di|' + e, 120, 600e3)) { send(res, 429, { error: 'Too many tries. Wait a few minutes.' }); return true; }
+    try { const L = await invites(e); send(res, 200, { invites: duelOn(e) ? L : L.filter((x) => x.kind !== 'duel') }); } catch (er) { console.error('duel invites:', er.message); send(res, 200, { invites: [] }); } return true; }
   if (!duelOn(e)) { req.resume(); send(res, 403, { error: 'Head-to-Head is coming soon.', off: true, soon: true }); return true; }
   if (await lapsed(e)) { req.resume(); send(res, 403, { error: MSG.LAPSED, expired: true }); return true; }
   if (req.method !== 'POST') { req.resume(); send(res, 405, { error: 'POST only' }); return true; }

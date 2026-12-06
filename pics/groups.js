@@ -92,10 +92,10 @@
   // v305: a Head-to-Head link or alert (?duel=<group id>.<game id>, index.html duelRun): that group's page, then the game. Not in that group = a plain message.
   let WANTD = null;
   function duelAt(gid, id) { open(); if (expired()) return; WANTD = { gid: String(gid), id: String(id) }; if (H && !busy) duelGo(); }
-  // v309: a Bankroll Challenge alert (?bank=<group id>.<game id>): the same path as ?duel=
+  // v309: a Betters Club game alert (?bank=<group id>.<game id>): the same path as ?duel=
   let WANTB = null;
   function bankAt(gid, id) { open(); if (expired()) return; WANTB = { gid: String(gid), id: String(id) }; if (H && !busy) bankGo(); }
-  function bankGo() { const w = WANTB; WANTB = null; if (!w || expired() || !H) return; const gr = H.groups.find((x) => x.id === w.gid); if (!gr) { err = 'That Bankroll Challenge is in a group you are not in.'; return paint(); } stack = [{ t: 'home' }, { t: 'hub', gr }]; paint(); bankOpen(gr, w.id); }
+  function bankGo() { const w = WANTB; WANTB = null; if (!w || expired() || !H) return; const gr = H.groups.find((x) => x.id === w.gid); if (!gr) { err = 'That The Betters Club is in a group you are not in.'; return paint(); } stack = [{ t: 'home' }, { t: 'hub', gr }]; paint(); bankOpen(gr, w.id); }
   function duelGo() { const w = WANTD; WANTD = null; if (!w || expired() || !H) return; const gr = H.groups.find((x) => x.id === w.gid); if (!gr) { err = 'That Head-to-Head game is in a group you are not in. Ask for the group\'s invite link, join, then open the game again.'; return paint(); } stack = [{ t: 'home' }, { t: 'hub', gr }]; paint(); duelOpen(gr, w.id); }
 
   // ---------- group page ----------
@@ -222,7 +222,7 @@
   function push(v) { err = ''; stack.push(v); paint(); el().scrollTop = 0; }
   // v273 Golf days (a group game): the screens live in pics/golfday.js, fetched the first time a member opens the Golf day tile. It draws inside this
   // overlay and uses the same stack (Back), the same one-call-at-a-time `act` (so an ended account gets the same lock card) and the same classes.
-  let GDL = null; const GDV = '308';
+  let GDL = null; const GDV = '309';
   const GDX = { esc, att, fmtDay, chiDay, addDays, push, back: () => back(), paint: () => paint(), cur, el, act, post, errText, tile, sel, busy: () => busy, setErr: (m) => { err = m || ''; }, me: () => g('odd-name') || '' };
   function gdOpen(gr) {
     push({ t: 'golf', v: 'home', gr });
@@ -253,14 +253,14 @@
     busy = true; paintBusy(true); DUL.then(() => { busy = false; paintBusy(false); go(); }, () => { busy = false; paintBusy(false); err = 'Could not load Head-to-Head. Check your signal and try again.'; paint(); });
   }
 
-  // v308: Bankroll Challenge (group betting game at real odds): pics/bank.js, server odds-api/bank.js. Fetched the first time a member taps its card.
+  // v308: The Betters Club (group betting game at real odds): pics/bank.js, server odds-api/bank.js. Fetched the first time a member taps its card.
   let BKL = null;
   function bankOpen(gr, gameId) {
     const from = cur();
     const go = () => { if (el() && cur() === from && !expired()) window.OddBank.open({ id: gr.id, name: gr.name }, gameId); };
     if (window.OddBank) return go();
     if (!BKL) BKL = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'bank.js?v=' + GDV; sc.onload = ok; sc.onerror = () => { BKL = null; sc.remove(); no(); }; document.head.appendChild(sc); });
-    busy = true; paintBusy(true); BKL.then(() => { busy = false; paintBusy(false); go(); }, () => { busy = false; paintBusy(false); err = 'Could not load Bankroll Challenge. Check your signal and try again.'; paint(); });
+    busy = true; paintBusy(true); BKL.then(() => { busy = false; paintBusy(false); go(); }, () => { busy = false; paintBusy(false); err = 'Could not load The Betters Club. Check your signal and try again.'; paint(); });
   }
 
   // ---------- v274: the games catalog. A REGISTRY: one entry per game a group can play. Another module adds a game with ONE call:
@@ -295,8 +295,8 @@
     state: (gr) => within(post('/calcutta/list', { g: gr.id }), 12000).then((j) => { const C = Array.isArray(j.calcs) ? j.calcs : [], c = C.find((x) => x.status !== 'closed') || C[0];
       return c ? { k: 'open', text: 'Open · ' + esc(c.name) + ' · ' + esc(CST[c.status] || '') + (C.length > 1 ? ' · ' + C.length + ' Calcuttas' : '') } : { k: 'none', text: 'No Calcutta yet' + (j.comm ? ': start one' : '') }; }),
     open: (gr) => calcOpen(gr) });
-  // v308: Bankroll Challenge. State: ONE POST /bank/list for the group (bank.js is NOT fetched for it). Hidden (k none + hide) while it is owner-only for this account.
-  addGame({ key: 'bank', title: 'Bankroll Challenge', blurb: 'Everyone gets the same play bankroll and bets real lines at real odds. Most money wins the pot (paid outside the app); every game adds to the season board.',
+  // v308: The Betters Club. State: ONE POST /bank/list for the group (bank.js is NOT fetched for it). Hidden (k none + hide) while it is owner-only for this account.
+  addGame({ key: 'bank', title: 'The Betters Club', blurb: 'Everyone gets the same play bankroll and bets real lines at real odds. Most money wins the pot (paid outside the app); every game adds to the season board.',
     state: (gr) => within(post('/bank/list', { g: gr.id }), 12000).catch((e) => { if (e && e.off) return { soon: true }; throw e; }).then((j) => { if (j.soon) return { k: 'none', hide: true, text: '' };
       const E = Array.isArray(j.games) ? j.games : [], o = E.filter((x) => x.status !== 'final'), f = E.filter((x) => x.status === 'final');
       return o.length ? { k: 'open', text: 'Open · ' + esc(o[0].name) + (o[0].leader ? ' · leader ' + esc(o[0].leader.name) : '') + (o.length > 1 ? ' · ' + o.length + ' games' : '') } : f.length ? { k: 'finished', text: 'Last one · ' + esc(f[0].name) + (f[0].leader ? ' · won by ' + esc(f[0].leader.name) : '') } : { k: 'none', text: 'No game yet' + (j.comm ? ': start one' : '') }; }),

@@ -271,7 +271,7 @@ async function legCheck(c, q, now) {
   if (!c.leagues.includes(lg)) throw bad(400, 'That league is not in this game');
   let g = null; for (const d of [chiDay(now), addDay(chiDay(now), 1), c.start, ...(q.day && okDay(q.day) ? [q.day] : [])]) { if (g) break; try { g = (await D.day(lg, d, { budget: 4 })).find((x) => x.id === gameId) || null; } catch (e) {} }
   if (!g) throw bad(404, 'Game not found: pull to refresh the slate');
-  const gd = chiDay(g.start); if (gd < c.start || gd > c.end) throw bad(400, 'That game is outside this Bankroll Challenge\'s days');
+  const gd = chiDay(g.start); if (gd < c.start || gd > c.end) throw bad(400, 'That game is outside this Betters Club game\'s days');
   if (g.start <= now || g.state !== 'pre') throw bad(400, 'That game has started: picks close at kickoff');
   const P = priceOf(lineOf(g), mkt, side); if (!P || !(P.price <= -100 || P.price >= 100)) throw bad(400, 'No line for that bet right now');
   if ((Number(q.price) && Number(q.price) !== P.price) || (q.line != null && P.line != null && Number(q.line) !== P.line)) throw Object.assign(bad(409, 'The line moved on ' + teamOf(g.away).abbr + ' @ ' + teamOf(g.home).abbr + ': it is now ' + (P.line != null ? (P.line > 0 && mkt !== 'ou' ? '+' : '') + P.line + ' ' : '') + (P.price > 0 ? '+' : '') + P.price + '. Check it and place again.'), { moved: Object.assign({ gid: gameId, mkt, side }, P) });
@@ -288,8 +288,8 @@ async function op(o, b, m, gid) {
     return { games, comm: !!m.comm, season: seasonView(ss, season, me), leagues: LGS, splits: Object.keys(SPLITS) };
   }
   if (o === 'create') {
-    if (!m.comm) throw bad(403, "Only the group's commissioner can start a Bankroll Challenge");
-    const name = cleanName(b.name, 30) || 'Bankroll Challenge';
+    if (!m.comm) throw bad(403, "Only the group's commissioner can start a Betters Club game");
+    const name = cleanName(b.name, 30) || 'The Betters Club';
     const leagues = (Array.isArray(b.leagues) ? b.leagues : ['nfl', 'ncaaf']).filter((l) => LGS[l]); if (!leagues.length) throw bad(400, 'Pick at least one league');
     const today = chiDay(D.now()); const start = okDay(b.start) ? b.start : today, end = okDay(b.end) ? b.end : start;
     if (start < today) throw bad(400, 'The first day cannot be in the past'); if (end < start) throw bad(400, 'The last day must be on or after the first day'); if (Date.parse(end) - Date.parse(start) > 200 * DAY) throw bad(400, 'A game can run 200 days at most');
@@ -356,7 +356,7 @@ async function handle(req, res) {
   const path = req.url.split('?')[0]; if (path !== '/bank' && !path.startsWith('/bank/')) return false;
   const o = path.slice(6), e = signedIn(req);
   if (!allowed(e)) { req.resume(); send(res, 403, { error: 'Groups is not open for this account yet.', off: true }); return true; }
-  if (!bankOn(e)) { req.resume(); send(res, 403, { error: 'Bankroll Challenge is coming soon.', off: true, soon: true }); return true; }
+  if (!bankOn(e)) { req.resume(); send(res, 403, { error: 'The Betters Club is coming soon.', off: true, soon: true }); return true; }
   if (await lapsed(e)) { req.resume(); send(res, 403, { error: 'Your time has ended. Pay to use Groups again.', expired: true }); return true; }
   if (req.method !== 'POST') { req.resume(); send(res, 405, { error: 'POST only' }); return true; }
   try {
@@ -365,9 +365,9 @@ async function handle(req, res) {
     const gid = String(b.g || ''); if (!GID.test(gid)) throw bad(404, 'Group not found');
     if (limited('b|' + e, 600, 600e3)) throw bad(429, 'Too many tries. Wait a few minutes.');
     if (!OPS.includes(o)) throw bad(404, 'Not found');
-    const m = await D.grp().memberCheck(gid, e); if (!m) throw bad(403, 'Bankroll Challenge games are for members of this group');
+    const m = await D.grp().memberCheck(gid, e); if (!m) throw bad(403, 'Betters Club games are for members of this group');
     send(res, 200, await op(o, b, m, gid));
-  } catch (er) { if (!er.status) console.error('bank:', er.message); const o2 = { error: er.status ? er.message : 'Bankroll Challenge error, try again' }; if (er.moved) o2.moved = er.moved; send(res, er.status || 500, o2); }
+  } catch (er) { if (!er.status) console.error('bank:', er.message); const o2 = { error: er.status ? er.message : 'Betters Club error, try again' }; if (er.moved) o2.moved = er.moved; send(res, er.status || 500, o2); }
   return true;
 }
 

@@ -1,5 +1,5 @@
 // Oddable BANKROLL CHALLENGE (v308, Dec 5 2026): the phone screens of the group betting game. Fetched by pics/groups.js the first time a member taps the
-// Bankroll Challenge card on a group's Games screen (bank.js?v=<GDV>). Draws #obank exactly over the Groups screen, like Head-to-Head (pics/duel.js).
+// The Betters Club card on a group's Games screen (bank.js?v=<GDV>). Draws #obank exactly over the Groups screen, like Head-to-Head (pics/duel.js).
 // Everything comes from the server (odds-api/bank.js, POST /bank/<op> with the group id `g`): the slate, the lines and prices (ESPN, real sportsbook odds),
 // the results, the standings, the pot and the season board. This file only shows them and sends taps. No money moves through Oddable: the bankroll is
 // play money, the buy-in and payouts are settled between the members.
@@ -46,22 +46,22 @@
   // ---------- home ----------
   function home() {
     const sub = esc(GR.name) + ' · bet the real lines with a bankroll, most money wins the pot';
-    if (!H) return head('💰 Bankroll Challenge', sub, 'Games') + errBox() + '<p class="bmut">Loading…</p>';
+    if (!H) return head('💰 The Betters Club', sub, 'Games') + errBox() + '<p class="bmut">Loading…</p>';
     const S = H.season, me = S.rows.find((r) => r.me), rank = me ? S.rows.indexOf(me) + 1 : 0;
     const live = H.games.filter((g) => g.status !== 'final'), done = H.games.filter((g) => g.status === 'final');
     const row = (g) => '<button type="button" class="brow" data-a="open" data-id="' + att(g.id) + '"><span class="bgrow"><b>' + esc(g.name) + '</b><span class="bmut">' + esc(fmtDay(g.start)) + (g.end !== g.start ? ' to ' + esc(fmtDay(g.end)) : '') + ' · ' + g.players + ' in · ' + (g.pot ? 'pot ' + usd(g.pot) : 'no buy-in') + '</span><span class="bmut">' + (g.leader ? (g.status === 'final' ? '🏆 ' : 'Leader: ') + esc(g.leader.name) + ' ' + usd(g.leader.bank) : '') + (g.mine ? ' · you: ' + ord(g.myPlace) + ', ' + usd(g.myBank) : '') + '</span></span><span class="bbadge' + (g.status === 'live' ? ' blive' : '') + '">' + (g.joinOpen && !g.mine ? 'Join' : STN[g.status]) + '</span></button>';
-    return head('💰 Bankroll Challenge', sub, 'Games') + errBox()
+    return head('💰 The Betters Club', sub, 'Games') + errBox()
       + '<h2 class="bh">' + esc(S.season) + ' season</h2><div class="btiles">' + tile(me ? usd(me.net, true) : '$0', 'My season money', 'season') + tile(rank ? ord(rank) + ' of ' + S.rows.length : '–', 'Season rank', 'season') + tile(me ? me.first : 0, 'Games won', 'season') + tile(me ? usd(me.profit, true) : '$0', 'Bankroll profit', 'season') + '</div>'
-      + (H.comm ? btn('new', '＋ New Bankroll Challenge', 'bpri bwide') : '')
+      + (H.comm ? btn('new', '＋ New Betters Club game', 'bpri bwide') : '')
       + (live.length ? '<h2 class="bh">Open games</h2><div class="blist">' + live.map(row).join('') + '</div>' : '<div class="bbox"><p>' + (H.comm ? 'No game yet. Start one: pick the days, the bankroll and the buy-in.' : 'No game yet. The commissioner starts one.') + '</p></div>')
       + (done.length ? '<h2 class="bh">Final</h2><div class="blist">' + done.map(row).join('') + '</div>' : '')
-      + '<a class="bhow" href="bankroll-how-it-works.mp4" target="_blank" rel="noopener">▶ Watch: how the Bankroll Challenge works (2 min)</a>'
+      + '<a class="bhow" href="betters-club-how-it-works.mp4" target="_blank" rel="noopener">▶ Watch: how The Betters Club works (2 min)</a>'
       + '<p class="bnote">Play-money bankroll at real sportsbook odds (ESPN lines). Buy-ins and payouts are settled between members, not through Oddable.</p>';
   }
   function season() {
-    if (!H) return head('Season board', '', 'Bankroll Challenge') + '<p class="bmut">Loading…</p>';
+    if (!H) return head('Season board', '', 'The Betters Club') + '<p class="bmut">Loading…</p>';
     const S = H.season, sel = S.seasons.length > 1 ? '<select class="bsel" data-c="season">' + S.seasons.map((x) => '<option' + (x === S.season ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>' : '';
-    return head(esc(S.season) + ' season board', 'Every final game adds up. Ranked by pot money won minus buy-ins, then bankroll profit.', 'Bankroll Challenge') + errBox() + sel
+    return head(esc(S.season) + ' season board', 'Every final game adds up. Ranked by pot money won minus buy-ins, then bankroll profit.', 'The Betters Club') + errBox() + sel
       + (S.rows.length ? '<div class="blist">' + S.rows.map((p, i) => '<div class="brow' + (p.me ? ' bme' : '') + '"><span class="brank">' + (i + 1) + '</span><span class="bgrow"><b>' + esc(p.name) + (i === 0 ? ' 👑' : '') + '</b><span class="bmut">' + p.games + ' game' + (p.games === 1 ? '' : 's') + ' · 🥇' + p.first + ' 🥈' + p.second + ' 🥉' + p.third + ' · ' + p.w + '-' + p.l + (p.pu ? '-' + p.pu : '') + '</span><span class="bmut">Won ' + usd(p.won) + ' · bankroll ' + usd(p.profit, true) + '</span></span><span class="bnum' + (p.net > 0 ? ' bgrn' : p.net < 0 ? ' bred' : '') + '">' + usd(p.net, true) + '</span></div>').join('') + '</div>' : '<p class="bmut">No final games this season yet.</p>')
       + (S.games.length ? '<h2 class="bh">Games this season</h2><div class="blist">' + S.games.map((g) => '<button type="button" class="brow" data-a="open" data-id="' + att(g.id) + '"><span class="bgrow"><b>' + esc(g.name) + '</b><span class="bmut">🏆 ' + esc(g.winner) + (g.pot ? ' · pot ' + usd(g.pot) : '') + ' · ' + esc(fmtDay(g.end)) + '</span></span><span class="bgo">›</span></button>').join('') + '</div>' : '');
   }
@@ -69,8 +69,8 @@
     const today = chiDay(Date.now()), dow = new Date(today + 'T12:00:00Z').getUTCDay(), sat = addDay(today, (6 - dow + 7) % 7), mon = addDay(sat, 2);
     const sel = (id, opts, v) => '<select id="' + id + '" class="bsel">' + opts.map(([k, l]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
     const L = H ? H.leagues : { nfl: 'NFL', ncaaf: 'College football' };
-    return head('New Bankroll Challenge', esc(GR.name), 'Bankroll Challenge') + errBox()
-      + '<div class="bbox bform"><label>Name<input id="bname" class="bin" maxlength="30" value="' + esc(fmtDay(sat).replace(/,.*/, '') ? 'Week of ' + fmtDay(sat) : 'Bankroll Challenge') + '"></label>'
+    return head('New Betters Club game', esc(GR.name), 'The Betters Club') + errBox()
+      + '<div class="bbox bform"><label>Name<input id="bname" class="bin" maxlength="30" value="' + esc(fmtDay(sat).replace(/,.*/, '') ? 'Week of ' + fmtDay(sat) : 'The Betters Club') + '"></label>'
       + '<div class="blab">Leagues</div><div class="bchecks">' + Object.keys(L).map((k) => '<label class="bchk"><input type="checkbox" data-lg="' + k + '"' + (k === 'nfl' || k === 'ncaaf' ? ' checked' : '') + '> ' + esc(L[k]) + '</label>').join('') + '</div>'
       + '<div class="blab">Days</div><div class="bbtnrow">' + btn('days:' + today + ':' + today, 'Today', 'bchip') + btn('days:' + sat + ':' + mon, 'This weekend (Sat–Mon)', 'bchip') + btn('days:' + today + ':' + addDay(today, 6), 'Next 7 days', 'bchip') + '</div>'
       + '<div class="b2"><label>First day<input id="bstart" type="date" class="bin" value="' + sat + '" min="' + today + '"></label><label>Last day<input id="bend" type="date" class="bin" value="' + mon + '" min="' + today + '"></label></div>'
@@ -135,7 +135,7 @@
       + '<p>Every final game adds to the group\'s season board.</p></div>';
   }
   function gameV() {
-    const s = cur(), c = C; if (!c || c.id !== s.id) return head('💰 Bankroll Challenge', '', 'Bankroll Challenge') + errBox() + '<p class="bmut">Loading…</p>';
+    const s = cur(), c = C; if (!c || c.id !== s.id) return head('💰 The Betters Club', '', 'The Betters Club') + errBox() + '<p class="bmut">Loading…</p>';
     const tab = s.tab || (c.mine && (c.status === 'live' || c.status === 'upcoming') ? 'board' : 'leader'); if (!s.tab) { s.tab = tab; if (tab === 'board' && !c.slate) setTimeout(() => loadGame(true), 0); }
     const my = c.my, place = my ? (c.board.find((r) => r.pid === c.me) || {}).place : 0;
     const mylv = c.live && c.live.rows.find((x) => x.pid === c.me), lvRank = mylv ? c.live.rows.indexOf(mylv) + 1 : 0;
@@ -146,15 +146,15 @@
     const body = tab === 'board' ? boardV(c) : tab === 'mine' ? picksV(c, true) : tab === 'all' ? picksV(c, false) : tab === 'rules' ? rulesV(c) : leaderV(c);
     const fin = c.status === 'final' && c.final ? '<div class="bfinal"><b>Final: 🏆 ' + esc(c.final.rows.filter((r) => r.place === 1).map((r) => r.name).join(' & ')) + '</b><span>' + c.final.rows.filter((r) => r.payout > 0).map((r) => esc(r.name) + ' ' + usd(r.payout)).join(' · ') + '</span></div>' : '';
     const del = c.isComm && !c.picks.length && !c.hidden && c.status !== 'final' ? btn('delete', 'Delete this game', 'bsec bwide') : '';
-    const how = '<a class="bhow" href="bankroll-how-it-works.mp4" target="_blank" rel="noopener">▶ Watch: how the Bankroll Challenge works</a>';
-    return head('💰 ' + esc(c.name), STN[c.status] + ' · ' + esc(fmtDay(c.start)) + (c.end !== c.start ? ' to ' + esc(fmtDay(c.end)) : '') + ' · ' + c.board.length + ' in', 'Bankroll Challenge') + errBox() + fin + join + top + tsel + body + how + del;
+    const how = '<a class="bhow" href="betters-club-how-it-works.mp4" target="_blank" rel="noopener">▶ Watch: how The Betters Club works</a>';
+    return head('💰 ' + esc(c.name), STN[c.status] + ' · ' + esc(fmtDay(c.start)) + (c.end !== c.start ? ' to ' + esc(fmtDay(c.end)) : '') + ' · ' + c.board.length + ' in', 'The Betters Club') + errBox() + fin + join + top + tsel + body + how + del;
   }
 
   // ---------- paint / events ----------
   function paintBusy(on) { const x = el(); if (x) x.classList.toggle('bbusy', !!on); }
   function paint() {
     const x = el(); if (!x) return; const s = cur();
-    if (expired()) { x.firstChild.innerHTML = head('💰 Bankroll Challenge', '', 'Back to Groups') + '<div class="berr">' + esc(window.ODD_ENDED || 'Your time has ended. Pay now to unlock your picks, bets and groups.') + '</div>'; return; }
+    if (expired()) { x.firstChild.innerHTML = head('💰 The Betters Club', '', 'Back to Groups') + '<div class="berr">' + esc(window.ODD_ENDED || 'Your time has ended. Pay now to unlock your picks, bets and groups.') + '</div>'; return; }
     const a = document.activeElement; if (a && x.contains(a) && /INPUT|SELECT/.test(a.tagName) && s.t !== 'create') return; // never redraw under a finger typing a bet
     const keep = s.t === 'create' ? readForm() : null;
     const html = ({ home, season, create, game: gameV }[s.t] || home)(); const key = s.t + '|' + (s.id || '') + '|' + (s.tab || ''), sy = x.scrollTop;
@@ -222,7 +222,7 @@
     document.head.appendChild(st);
   }
   function fit() { const x = el(), o = document.getElementById('ogrp'); if (!x) return; x.style.left = o ? o.style.left || '0' : '0'; x.style.bottom = o ? o.style.bottom || '0' : '0'; x.style.zIndex = String(1 + (o ? +getComputedStyle(o).zIndex || 45 : 45)); }
-  function mount() { css(); let x = el(); if (x) x.remove(); x = document.createElement('div'); x.id = 'obank'; x.setAttribute('role', 'dialog'); x.setAttribute('aria-label', 'Bankroll Challenge'); x.innerHTML = '<div class="bin0"></div>'; document.body.appendChild(x); fit(); window.addEventListener('resize', fit); x.addEventListener('click', click); x.addEventListener('change', change); x.addEventListener('input', input); poll(); }
+  function mount() { css(); let x = el(); if (x) x.remove(); x = document.createElement('div'); x.id = 'obank'; x.setAttribute('role', 'dialog'); x.setAttribute('aria-label', 'The Betters Club'); x.innerHTML = '<div class="bin0"></div>'; document.body.appendChild(x); fit(); window.addEventListener('resize', fit); x.addEventListener('click', click); x.addEventListener('change', change); x.addEventListener('input', input); poll(); }
   function shut() { clearInterval(POLL); window.removeEventListener('resize', fit); const x = el(); if (x) x.remove(); busy = false; }
   window.OddBank = { open: (gr, gameId) => { GR = { id: String(gr.id), name: String(gr.name || '') }; H = null; C = null; SLIP = null; err = ''; note = ''; stack = [{ t: 'home' }]; mount(); paint(); loadHome(); if (gameId && /^[A-Z2-9]{10}$/.test(String(gameId))) openGame(String(gameId), 'leader'); }, close: shut, fit, isOpen: () => !!el() };
 })();

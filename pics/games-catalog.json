@@ -121,7 +121,7 @@
    "info": "Each snap the offense picks a play and the defense picks a call, both in secret; when both are in, the play runs. 4 quarters of 8 snaps, 25 seconds a call, overtime = next score wins. Play a member (they accept), anyone in the group, or the Oddable Bot. Wins against members move your Duel rating (starts at 1500). The same Head-to-Head card also deals Texas Hold’em poker with play chips."
   },
   "bankroll": {
-   "name": "Bankroll Challenge",
+   "name": "The Betters Club",
    "line": "Same play bankroll for everyone, real lines at real odds; most money wins the pot (paid outside the app). Every game adds to the season board.",
    "info": "The commissioner sets the days, the leagues, the bankroll, the buy-in and the payout split (winner takes all, 70/30, 60/30/10, 50/30/20, 70/20/10). Members bet spreads, winners and totals at the line and price ESPN shows, locked when they bet; picks close at kickoff and stay hidden from the others until the game starts. Wins pay at the price taken. Most money at the end wins; places 1-2-3 share the pot by the split. Buy-ins and payouts are settled between members, never through Oddable."
   }
@@ -255,9 +255,9 @@
      "start": {
       "kind": "tile",
       "tile": "bank",
-      "label": "Open Bankroll Challenge"
+      "label": "Open The Betters Club"
      },
-     "note": "In a group: Games on the group page, then Bankroll Challenge."
+     "note": "In a group: Games on the group page, then The Betters Club."
     },
     {
      "key": "football-duel",
@@ -343,9 +343,9 @@
      "start": {
       "kind": "tile",
       "tile": "bank",
-      "label": "Open Bankroll Challenge"
+      "label": "Open The Betters Club"
      },
-     "note": "In a group: Games on the group page, then Bankroll Challenge."
+     "note": "In a group: Games on the group page, then The Betters Club."
     },
     {
      "key": "bracket",

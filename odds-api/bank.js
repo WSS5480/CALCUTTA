@@ -41,6 +41,7 @@ const addDay = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * DAY).toISOS
 function chiStart(day) { for (const off of ['-05:00', '-06:00']) { const t = Date.parse(day + 'T00:00:00' + off); if (chiDay(t) === day && chiDay(t - 1) !== day) return t; } return Date.parse(day + 'T06:00:00Z'); }
 const chiEnd = (day) => chiStart(addDay(day, 1)) - 1;
 const seasonOf = (day) => { const y = +day.slice(0, 4), m = +day.slice(5, 7); return String(m <= 2 ? y - 1 : y); }; // football style: Jan / Feb games belong to the season that began the year before
+const GRADE_AFTER = 75 * 60e3; // v309: a bet is checked against ESPN from 75 minutes after kickoff and settles the moment ESPN marks the game final (was 2.5 h)
 const mult = (price) => (price > 0 ? price / 100 : 100 / -price); // profit per $1 at American odds
 const send = (res, code, o) => { res.statusCode = code; res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(o)); };
 const body = (req) => new Promise((ok, no) => { let n = 0; const c = []; req.on('data', (d) => { n += d.length; if (n <= 8000) c.push(d); }); req.on('end', () => { if (n > 8000) return no(bad(413, 'Too big')); try { ok(JSON.parse(Buffer.concat(c).toString() || '{}')); } catch (e) { no(bad(400, 'Bad request')); } }); req.on('error', no); });
@@ -110,17 +111,43 @@ function money(c, pid) { // bankroll now for one player
 
 // grade open picks whose game should be over. Returns true when something changed.
 async function grade(c) {
-  const now = D.now(), todo = c.picks.filter((p) => !p.res && legsOf(p).some((l) => !l.res && now > l.start + 2.5 * 3600e3)); if (!todo.length) return false;
+  const now = D.now(), todo = c.picks.filter((p) => !p.res && legsOf(p).some((l) => !l.res && now > l.start + GRADE_AFTER)); if (!todo.length) return false;
   let ch = false; const ctx = { budget: 12 }, cache = new Map();
   const gamesFor = async (lg, d) => { const k = lg + '|' + d; if (!cache.has(k)) { let g = []; for (const dd of [d, addDay(d, 1), addDay(d, -1)]) { try { g = g.concat(await D.day(lg, dd, ctx)); } catch (e) {} } cache.set(k, g); } return cache.get(k); };
   for (const p of todo) {
-    for (const l of legsOf(p)) { if (l.res || now <= l.start + 2.5 * 3600e3) continue; const g = (await gamesFor(l.lg, chiDay(l.start))).find((x) => x.id === l.gid); let res = judge(l, g); if (!res && now > l.start + 4 * DAY) res = 'push'; if (res) { l.res = res; ch = true; } }
+    for (const l of legsOf(p)) { if (l.res || now <= l.start + GRADE_AFTER) continue; const g = (await gamesFor(l.lg, chiDay(l.start))).find((x) => x.id === l.gid); let res = judge(l, g); if (!res && now > l.start + 4 * DAY) res = 'push'; if (res) { l.res = res; ch = true; } }
     if (!p.legs) { if (p.res) { p.pl = plOf(p); p.at = now; } continue; }
     const L = p.legs; if (L.some((l) => l.res === 'loss')) { p.res = 'loss'; } else if (L.every((l) => l.res)) { const live = L.filter((l) => l.res === 'win'); if (!live.length) p.res = 'push'; else { p.res = 'win'; p.wm = live.reduce((t, l) => t * decOf(l.price), 1) - 1; } }
     if (p.res) { p.pl = plOf(p); p.at = now; ch = true; }
   }
   return ch;
 }
+// ---------- v309: live "if it ended now" ----------
+// For every open pick whose game is on, the result if the game ended this minute (from ESPN's live score). Only finals ever settle anything.
+function judgeNow(l, g) { if (!g || g.state !== 'in' || g.home.score == null || g.away.score == null) return ''; return judge(l, Object.assign({}, g, { done: true, off: false })); }
+async function liveOf(c) { // -> { picks: {pickId: {st, legs: [...]}}, games: {lg|gid: {h, a, state}} }
+  const now = D.now(), open = c.picks.filter((p) => !p.res && legsOf(p).some((l) => !l.res && l.start <= now)); const out = { picks: {}, games: {} }; if (!open.length) return out;
+  const ctx = { budget: 6 }, cache = new Map();
+  const gamesFor = async (lg, d) => { const k = lg + '|' + d; if (!cache.has(k)) { let g = []; try { g = await D.day(lg, d, ctx); } catch (e) {} cache.set(k, g); } return cache.get(k); };
+  for (const p of open) {
+    const legs = [];
+    for (const l of legsOf(p)) { let st = l.res || '';
+      if (!st && l.start <= now) { const g = (await gamesFor(l.lg, chiDay(l.start))).find((x) => x.id === l.gid); if (g) { out.games[l.lg + '|' + l.gid] = { h: g.home.score, a: g.away.score, state: g.state }; st = g.done ? judge(l, g) || '' : judgeNow(l, g); if (st && !g.done) st = 'n' + st; } } // 'nwin' / 'nloss' / 'npush' = as it stands now
+      legs.push(st); }
+    const base = legs.map((x) => x.replace(/^n/, ''));
+    let st = '';
+    if (!p.legs) st = legs[0];
+    else if (base.includes('loss')) st = legs.some((x) => x === 'loss') ? 'loss' : 'nloss';
+    else if (base.every((x) => x)) { const w = base.filter((x) => x === 'win'); st = w.length ? (legs.some((x) => /^n/.test(x)) ? 'nwin' : 'win') : 'npush'; }
+    else if (base.some((x) => x)) st = 'alive'; // parlay legs still to play, none losing
+    out.picks[p.id] = { st, legs };
+  }
+  return out;
+}
+function livePl(c, p, L) { const x = L.picks[p.id]; if (!x || !x.st) return 0; const s = x.st.replace(/^n/, '');
+  if (s === 'loss') return -p.stake; if (s !== 'win') return 0;
+  if (!p.legs) return r2(p.stake * mult(p.price));
+  const wins = p.legs.filter((l, i) => (x.legs[i] || '').replace(/^n/, '') === 'win'); return r2(p.stake * (wins.reduce((t, l) => t * decOf(l.price), 1) - 1)); }
 function standings(c) {
   const rows = c.players.map((pl) => Object.assign({ pid: pl.pid, name: pl.name, paid: !!(c.paid || {})[pl.pid] }, money(c, pl.pid)));
   rows.sort((a, b) => b.bank - a.bank || b.w - a.w || a.name.localeCompare(b.name));
@@ -139,7 +166,7 @@ function standings(c) {
 }
 
 // ---------- views ----------
-function view(c, me, slateArr) {
+function view(c, me, slateArr, L) {
   const now = D.now(), st = standings(c), mine = c.players.some((p) => p.pid === me);
   const startT = chiStart(c.start), endT = chiEnd(c.end);
   const show = (p) => p.pid === me || now >= p.start; // a pick is hidden from the others until its game starts
@@ -147,10 +174,53 @@ function view(c, me, slateArr) {
     status: c.final ? 'final' : now < startT ? 'upcoming' : now <= endT ? 'live' : 'grading', joinOpen: !c.final && now <= endT, minGames: c.minGames || 0, mine, isComm: c.comm === me, me,
     board: st.rows, pot: st.pot, takeAmt: st.take, pool: st.pool, pct: st.pct, my: mine ? money(c, me) : null,
     picks: c.picks.filter(show).map((p) => ({ id: p.id, pid: p.pid, name: (c.players.find((x) => x.pid === p.pid) || {}).name || '', lg: p.lg, start: p.start, home: p.home, away: p.away, mkt: p.mkt, side: p.side, line: p.line, price: p.price, legs: p.legs ? p.legs.map((l) => ({ lg: l.lg, start: l.start, home: l.home, away: l.away, mkt: l.mkt, side: l.side, line: l.line, price: l.price, res: l.res || '' })) : undefined, stake: p.stake, toWin: r2(p.stake * mult(p.price)), real: !!p.real, res: p.res || '', pl: p.res ? plOf(p) : null, mine: p.pid === me })),
-    hidden: c.picks.filter((p) => !show(p)).length, final: c.final || null, slate: slateArr || undefined, now };
+    hidden: c.picks.filter((p) => !show(p)).length, final: c.final || null, slate: slateArr || undefined, now, live: liveView(c, me, L, show) };
+}
+function liveView(c, me, L, show) {
+  if (!L || !Object.keys(L.picks).length) return null;
+  const rows = c.players.map((pl) => { const m = money(c, pl.pid); const extra = r2(c.picks.filter((p) => p.pid === pl.pid && !p.res).reduce((t, p) => t + livePl(c, p, L), 0)); return { pid: pl.pid, name: pl.name, bank: m.bank, liveBank: r2(m.bank + extra), swing: extra }; });
+  rows.sort((a, b) => b.liveBank - a.liveBank || a.name.localeCompare(b.name));
+  const picks = {}; c.picks.forEach((p) => { if (L.picks[p.id] && show(p)) picks[p.id] = Object.assign({ pl: livePl(c, p, L) }, L.picks[p.id]); });
+  return { rows, picks, games: L.games, leader: rows[0] ? rows[0].pid : null };
 }
 const summary = (c, me) => { const st = standings(c), now = D.now(), r = st.rows.find((x) => x.pid === me);
   return { id: c.id, name: c.name, start: c.start, end: c.end, status: c.final ? 'final' : now < chiStart(c.start) ? 'upcoming' : now <= chiEnd(c.end) ? 'live' : 'grading', players: c.players.length, mine: !!r, myPlace: r ? r.place : null, myBank: r ? r.bank : null, pot: st.pot, leader: st.rows[0] ? { name: st.rows[0].name, bank: st.rows[0].bank } : null, buyin: c.buyin, joinOpen: !c.final && now <= chiEnd(c.end) }; };
+
+// ---------- v309: group alerts (My Apps /api/v1/push/send, like the bet alerts and Head-to-Head) ----------
+// Every player of the game with Oddable alerts on: the live lead changes (at most once every 20 minutes per game), a big win cashes (>= $100 and >= 10% of the
+// bankroll), the game is final (who won, who gets paid). BANK_PUSH=0 turns them off; My Apps 404 / 405 / 503 pauses them 10 minutes. Never blocks an answer.
+let PUSHDOWN = 0;
+async function alert(c, title, text) {
+  if (process.env.BANK_PUSH === '0' || (PUSHDOWN && D.now() - PUSHDOWN < 600e3)) return 0;
+  let A; try { A = D.acct(); if (typeof A.ma !== 'function' || (A.maReady && !A.maReady())) return 0; } catch (e) { return 0; }
+  let n = 0;
+  for (const pl of c.players) {
+    try { const acct = await D.grp().memberAccount(c.gid, pl.pid); if (!acct) continue;
+      const r = await A.ma('/api/v1/push/send', { account: acct, title: String(title).slice(0, 80), body: String(text).replace(/\s+/g, ' ').slice(0, 240), tag: ('bank:' + c.id).slice(0, 64), url: '/?bank=' + c.gid + '.' + c.id });
+      if (r && (r.status === 404 || r.status === 405 || r.status === 503)) { PUSHDOWN = D.now(); return n; } if (r && r.ok && r.j && Number(r.j.sent) > 0) n++; } catch (e) { console.error('bank alert:', e.message); }
+  }
+  return n;
+}
+const later = (p) => { Promise.resolve(p).catch((e) => console.error('bank alert:', e && e.message)); };
+const money$ = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const nameOf = (c, pid) => (c.players.find((x) => x.pid === pid) || {}).name || 'Someone';
+const pickWords = (p) => (p.legs ? p.legs.length + '-leg parlay' : p.mkt === 'ml' ? (p.side === 'home' ? p.home : p.away).name + ' to win' : p.mkt === 'sp' ? (p.side === 'home' ? p.home : p.away).name + ' ' + (p.line > 0 ? '+' : '') + p.line : (p.side === 'over' ? 'Over ' : 'Under ') + p.line) + ' (' + (p.price > 0 ? '+' : '') + p.price + ')';
+// after a write: tell the group about big cashes and a final result, once each (marks kept on the game row)
+async function announce(gid, id, c) {
+  const big = c.picks.filter((p) => p.res === 'win' && p.pl >= Math.max(100, c.bankroll * 0.1) && !(c.told || {})[p.id]);
+  const fin = c.final && !c.toldFinal;
+  if (!big.length && !fin) return;
+  await mutate(ROW(id), null, (x) => { x.told = x.told || {}; big.forEach((p) => { x.told[p.id] = 1; }); if (fin) x.toldFinal = true; return {}; });
+  big.forEach((p) => later(alert(c, '💰 ' + nameOf(c, p.pid) + ' cashed ' + money$(p.pl), pickWords(p) + ' hit in ' + c.name + '. Tap for the board.')));
+  if (fin) { const w = c.final.rows.filter((r) => r.place === 1), paid = c.final.rows.filter((r) => r.payout > 0);
+    later(alert(c, '🏆 ' + w.map((r) => r.name).join(' & ') + (w.length > 1 ? ' tie for ' : ' wins ') + c.name, 'Final bankroll ' + money$(w[0] ? w[0].bank : 0) + '.' + (paid.length ? ' Payouts: ' + paid.map((r) => r.name + ' ' + money$(r.payout)).join(', ') + '.' : '') + ' Added to the season board.')); }
+}
+async function leaderCheck(gid, id, c, L) { // the live leader changed and the last lead alert is 20+ minutes old: tell the group
+  const lv = liveView(c, '', L, () => true); if (!lv || !lv.rows.length || c.final) return; const top = lv.rows[0], second = lv.rows[1];
+  if (second && second.liveBank === top.liveBank) return; if (top.pid === c.liveLeader) return; if (D.now() - (c.leaderAt || 0) < 20 * 60e3) return;
+  let ok = false; await mutate(ROW(id), null, (x) => { if (x.liveLeader === top.pid || D.now() - (x.leaderAt || 0) < 20 * 60e3) return { nochange: true }; x.liveLeader = top.pid; x.leaderAt = D.now(); ok = true; return {}; });
+  if (ok && c.liveLeader !== undefined) later(alert(c, '👑 ' + top.name + ' takes the live lead', c.name + ': ' + money$(top.liveBank) + ' if it ended now. Tap to watch.'));
+}
 
 // ---------- the season board ----------
 async function toSeason(c) {
@@ -181,6 +251,7 @@ async function change(gid, id, fn) {
     const fin = finalize(c);
     if (!ch && !fin && out && out.nochange) return out; return {};
   });
+  try { await announce(gid, id, data); } catch (e) { console.error('bank announce:', e.message); }
   if (data.final && !data.seasoned) { try { await toSeason(data); await mutate(ROW(id), null, (c) => { if (c.seasoned) return { nochange: true }; c.seasoned = true; return {}; }); } catch (e) { console.error('bank season:', e.message); } }
   return data;
 }
@@ -242,7 +313,8 @@ async function op(o, b, m, gid) {
     if (o === 'slate') { const today = chiDay(now); let d = okDay(b.day) ? b.day : (today < c.start ? c.start : today > c.end ? c.end : today); if (d < c.start) d = c.start; if (d > c.end) d = c.end; let games = await slate(c, d, { budget: 8 });
       if (!okDay(b.day)) for (let k = 0; k < 7 && !games.some((x) => x.open) && d < c.end; k++) { const d2 = addDay(d, 1), g2 = await slate(c, d2, { budget: 8 }); if (g2.some((x) => x.open) || k === 6 || d2 >= c.end) { if (g2.length) { d = d2; games = g2; } break; } d = d2; } // no day asked: the first day that still has games to bet
       sl = { day: d, games }; }
-    return { game: view(c, me, sl) };
+    const L = c.final ? null : await liveOf(c); if (L && Object.keys(L.picks).length) { try { await leaderCheck(gid, id, c, L); } catch (e) {} }
+    return { game: view(c, me, sl, L) };
   }
   let out = null;
   const c = await change(gid, id, async (c) => {

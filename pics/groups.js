@@ -79,7 +79,7 @@
     if (H.pending.length) s += '<h3 class="ogh">Waiting for an answer</h3><div class="oggrid">' + H.pending.map((p) => '<div class="ogcard"><b class="ogname">' + esc(p.name) + '</b><div class="ogmeta">Request sent. The commissioner approves who joins.</div><button type="button" class="ogsec" data-a="cancel" data-id="' + att(p.id) + '">Cancel my request</button></div>').join('') + '</div>';
     return s;
   }
-  function loadHome() { act('mine', {}, async (j) => { H = { groups: j.groups || [], pending: j.pending || [] }; blSet(j.betLock); const s = cur(); if (s.t === 'hub' && s.gr) { const n = H.groups.find((x) => x.id === s.gr.id); if (n) s.gr = n; } paint(); if (WANTG) gamesGo(); if (WANTGD) gdGo(); if (WANTD) duelGo(); }); }
+  function loadHome() { act('mine', {}, async (j) => { H = { groups: j.groups || [], pending: j.pending || [] }; blSet(j.betLock); const s = cur(); if (s.t === 'hub' && s.gr) { const n = H.groups.find((x) => x.id === s.gr.id); if (n) s.gr = n; } paint(); if (WANTG) gamesGo(); if (WANTGD) gdGo(); if (WANTD) duelGo(); if (WANTB) bankGo(); }); }
   // v283: the what's-new pop-up's "Golf days" / "Group pickleball" items open the Games catalog: straight to a group's Games screen when the person is in
   // exactly ONE group, else My groups (pick a group, then Games). WANTG is cleared by any other way into Groups (open() without keep, a join link).
   let WANTG = false, WANTGD = false;
@@ -92,6 +92,10 @@
   // v305: a Head-to-Head link or alert (?duel=<group id>.<game id>, index.html duelRun): that group's page, then the game. Not in that group = a plain message.
   let WANTD = null;
   function duelAt(gid, id) { open(); if (expired()) return; WANTD = { gid: String(gid), id: String(id) }; if (H && !busy) duelGo(); }
+  // v309: a Bankroll Challenge alert (?bank=<group id>.<game id>): the same path as ?duel=
+  let WANTB = null;
+  function bankAt(gid, id) { open(); if (expired()) return; WANTB = { gid: String(gid), id: String(id) }; if (H && !busy) bankGo(); }
+  function bankGo() { const w = WANTB; WANTB = null; if (!w || expired() || !H) return; const gr = H.groups.find((x) => x.id === w.gid); if (!gr) { err = 'That Bankroll Challenge is in a group you are not in.'; return paint(); } stack = [{ t: 'home' }, { t: 'hub', gr }]; paint(); bankOpen(gr, w.id); }
   function duelGo() { const w = WANTD; WANTD = null; if (!w || expired() || !H) return; const gr = H.groups.find((x) => x.id === w.gid); if (!gr) { err = 'That Head-to-Head game is in a group you are not in. Ask for the group\'s invite link, join, then open the game again.'; return paint(); } stack = [{ t: 'home' }, { t: 'hub', gr }]; paint(); duelOpen(gr, w.id); }
 
   // ---------- group page ----------
@@ -251,9 +255,9 @@
 
   // v308: Bankroll Challenge (group betting game at real odds): pics/bank.js, server odds-api/bank.js. Fetched the first time a member taps its card.
   let BKL = null;
-  function bankOpen(gr) {
+  function bankOpen(gr, gameId) {
     const from = cur();
-    const go = () => { if (el() && cur() === from && !expired()) window.OddBank.open({ id: gr.id, name: gr.name }); };
+    const go = () => { if (el() && cur() === from && !expired()) window.OddBank.open({ id: gr.id, name: gr.name }, gameId); };
     if (window.OddBank) return go();
     if (!BKL) BKL = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'bank.js?v=' + GDV; sc.onload = ok; sc.onerror = () => { BKL = null; sc.remove(); no(); }; document.head.appendChild(sc); });
     busy = true; paintBusy(true); BKL.then(() => { busy = false; paintBusy(false); go(); }, () => { busy = false; paintBusy(false); err = 'Could not load Bankroll Challenge. Check your signal and try again.'; paint(); });
@@ -496,7 +500,7 @@
     if (r.personal) return true; // no contest counts this kind of bet: it stays a personal bet (no pop-up)
     bet.gl = r.gl; bet.sa = r.sa; if (r.text) { try { alert(r.text); } catch (e) {} } return true;
   }
-  window.OddGroups = { open, close, join: openJoin, gate, poke, lockChanged, isOpen: () => !!el(), active: () => BL.n > 0 && !!g('odd-tok') && !expired(), locked: (b) => !!(b && Number(b.gl) > 0), LOCKNOTE, addGame, games: () => GAMES.map((x) => ({ key: x.key, title: x.title, blurb: x.blurb })), openGame, openGames, refresh, golfAt, duelAt }; // v274: addGame = the games catalog registry; v283: openGame(key) opens a registered game for the group on screen (pics/local.js's games list uses it), openGames() = Groups at the Games catalog (the what's-new pop-up), refresh() = the Games screen asks its states again (pics/local.js Back)
+  window.OddGroups = { open, close, join: openJoin, gate, poke, lockChanged, isOpen: () => !!el(), active: () => BL.n > 0 && !!g('odd-tok') && !expired(), locked: (b) => !!(b && Number(b.gl) > 0), LOCKNOTE, addGame, games: () => GAMES.map((x) => ({ key: x.key, title: x.title, blurb: x.blurb })), openGame, openGames, refresh, golfAt, duelAt, bankAt }; // v274: addGame = the games catalog registry; v283: openGame(key) opens a registered game for the group on screen (pics/local.js's games list uses it), openGames() = Groups at the Games catalog (the what's-new pop-up), refresh() = the Games screen asks its states again (pics/local.js Back)
   window.oddGroups = () => open();
   if (g('odd-tok')) setTimeout(poke, 3000);
   // v287: Golf day scores kept on this phone with no signal (pics/golfgps.js, key ggps-sq) are sent when the app opens: the queue's file is fetched only when one waits

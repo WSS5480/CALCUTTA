@@ -91,6 +91,35 @@ let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; };
   ok(Bp.Steve.bank === 1000 && Bp.Steve.payout === 0 && Bp.Steve.need === 2, 'tie game ML push for Steve; not enough games = no payout');
   ok(Bp.Louis.payout === 30 && v.status === 'final', 'winner takes the 30 pot');
 
+  // v309 live: "if it ended now" from live scores, parlay alive, faster settle, group alerts
+  const SENT = []; D.acct = () => ({ who: (req) => req.headers['x-token'] || null, isOwnerPhone: () => false, maReady: () => true, ma: async (path, b) => { SENT.push(b); return { ok: true, status: 200, j: { sent: 1 } }; } });
+  const G0 = D.grp(); D.grp = () => Object.assign({}, G0, { memberAccount: async (g, pid) => 'acc-' + pid });
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+  NOW = Date.parse('2026-12-09T08:00:00-06:00');
+  G.g5 = { lg: 'nfl', id: '405', start: Date.parse('2026-12-09T12:00:00-06:00'), state: 'pre', done: false, off: false, home: { abbr: 'BUF', short: 'Bills', score: null }, away: { abbr: 'MIA', short: 'Dolphins', score: null }, odds: { ml: { home: -200, away: 170 }, sp: { home: -4.5, ph: -110, pa: -110 }, ou: { line: 45, over: -110, under: -110 } } };
+  G.g6 = { lg: 'nfl', id: '406', start: Date.parse('2026-12-09T15:00:00-06:00'), state: 'pre', done: false, off: false, home: { abbr: 'DEN', short: 'Broncos', score: null }, away: { abbr: 'LAC', short: 'Chargers', score: null }, odds: { ml: { home: 110, away: -130 } } };
+  r = await call('steve@x', 'create', { name: 'Wednesday', start: '2026-12-09', end: '2026-12-09', bankroll: 1000, buyin: 0 }); const wd = r.j.game.id; await call('louis@x', 'join', { id: wd });
+  await call('louis@x', 'pick', { id: wd, stake: 400, lg: 'nfl', gid: '405', mkt: 'ml', side: 'away', price: 170 });
+  await call('steve@x', 'pick', { id: wd, stake: 200, legs: [{ lg: 'nfl', gid: '405', mkt: 'ml', side: 'home', price: -200 }, { lg: 'nfl', gid: '406', mkt: 'ml', side: 'away', price: -130 }] });
+  NOW = G.g5.start + 3600e3; Object.assign(G.g5, { state: 'in', home: Object.assign(G.g5.home, { score: 10 }), away: Object.assign(G.g5.away, { score: 17 }) });
+  v = (await call('steve@x', 'get', { id: wd })).j.game; ok(v.live && v.live.rows[0].name === 'Louis' && v.live.rows[0].liveBank === 1680, 'live: Louis +$680 if it ended now: ' + JSON.stringify(v.live && v.live.rows));
+  ok(v.live.rows.find((x) => x.name === 'Steve').liveBank === 800 && v.board.find((x) => x.name === 'Steve').bank === 1000, 'live parlay losing = -200 live, real bank unchanged');
+  ok(v.live.games['nfl|405'].h === 10 && v.live.picks[v.picks.find((p) => p.mine).id].st === 'nloss', 'live score + "losing now"');
+  await flush(); ok(SENT.length === 0, 'first live leader is silent');
+  Object.assign(G.g5, { home: Object.assign(G.g5.home, { score: 24 }) }); NOW += 25 * 60e3;
+  v = (await call('steve@x', 'get', { id: wd })).j.game; await flush();
+  const sp = v.live.picks[v.picks.find((p) => p.mine).id]; ok(sp.st === 'alive' && v.live.rows[0].name === 'Steve', 'parlay alive (leg 1 winning now, leg 2 to play); Steve leads live');
+  ok(SENT.some((x) => /Steve takes the live lead/.test(x.title)) && SENT.every((x) => x.url === '/?bank=' + GROUP + '.' + wd), 'lead-change alert to the group');
+  const n1 = SENT.length; Object.assign(G.g5, { home: Object.assign(G.g5.home, { score: 10 }) }); NOW += 5 * 60e3; await call('steve@x', 'get', { id: wd }); await flush(); ok(SENT.length === n1, 'no second lead alert within 20 minutes');
+  // final at 2h05 (before the old 2.5 h): settles at once; big cash alert
+  Object.assign(G.g5, { state: 'post', done: true, home: Object.assign(G.g5.home, { score: 13 }), away: Object.assign(G.g5.away, { score: 20 }) }); NOW = G.g5.start + 125 * 60e3;
+  v = (await call('louis@x', 'get', { id: wd })).j.game; await flush();
+  ok(v.board.find((x) => x.name === 'Louis').bank === 1680 && v.picks.find((p) => p.mine).res === 'win', 'settled at 2h05 (faster grading)');
+  ok(SENT.some((x) => /Louis cashed \$680/.test(x.title)), 'big-cash alert');
+  ok(v.board.find((x) => x.name === 'Steve').bank === 800, 'Steve parlay lost on the first leg');
+  NOW = Date.parse('2026-12-10T00:30:00-06:00'); await call('louis@x', 'get', { id: wd }); await flush(); ok(SENT.some((x) => /Louis wins Wednesday/.test(x.title)), 'final alert');
+  const n2 = SENT.length; await call('louis@x', 'get', { id: wd }); await flush(); ok(SENT.length === n2, 'final told once');
+
   // paid ticks
   ok((await call('louis@x', 'paid', { id: mnf, pid: 'p2', on: true })).status === 403, 'only commissioner ticks paid');
   ok((await call('steve@x', 'paid', { id: mnf, pid: 'p2', on: true })).j.game.board.find((x) => x.pid === 'p2').paid, 'paid ticked');

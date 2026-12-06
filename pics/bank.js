@@ -55,7 +55,7 @@
       + (H.comm ? btn('new', '＋ New Betters Club game', 'bpri bwide') : '')
       + (live.length ? '<h2 class="bh">Open games</h2><div class="blist">' + live.map(row).join('') + '</div>' : '<div class="bbox"><p>' + (H.comm ? 'No game yet. Start one: pick the days, the bankroll and the buy-in.' : 'No game yet. The commissioner starts one.') + '</p></div>')
       + (done.length ? '<h2 class="bh">Final</h2><div class="blist">' + done.map(row).join('') + '</div>' : '')
-      + '<a class="bhow" href="betters-club-video.html?v=313" target="_blank" rel="noopener">▶ Watch: how The Betters Club works (2 min)</a>'
+      + '<a class="bhow" href="betters-club-video.html?v=314" target="_blank" rel="noopener">▶ Watch: how The Betters Club works (2 min)</a>'
       + '<p class="bnote">Play-money bankroll at real sportsbook odds (ESPN lines). Buy-ins and payouts are settled between members, not through Oddable.</p>';
   }
   function season() {
@@ -151,7 +151,7 @@
     const body = tab === 'board' ? boardV(c) : tab === 'mine' ? picksV(c, true) : tab === 'all' ? picksV(c, false) : tab === 'rules' ? rulesV(c) : leaderV(c);
     const fin = c.status === 'final' && c.final ? '<div class="bfinal"><b>Final: 🏆 ' + esc(c.final.rows.filter((r) => r.place === 1).map((r) => r.name).join(' & ')) + '</b><span>' + c.final.rows.filter((r) => r.payout > 0).map((r) => esc(r.name) + ' ' + usd(r.payout)).join(' · ') + '</span></div>' : '';
     const del = c.isComm && !c.picks.length && !c.hidden && c.status !== 'final' ? btn('delete', 'Delete this game', 'bsec bwide') : '';
-    const how = '<a class="bhow" href="betters-club-video.html?v=313" target="_blank" rel="noopener">▶ Watch: how The Betters Club works</a>';
+    const how = '<a class="bhow" href="betters-club-video.html?v=314" target="_blank" rel="noopener">▶ Watch: how The Betters Club works</a>';
     return head('💰 ' + esc(c.name), STN[c.status] + ' · ' + esc(fmtDay(c.start)) + (c.end !== c.start ? ' to ' + esc(fmtDay(c.end)) : '') + ' · ' + c.board.length + ' in', 'The Betters Club') + errBox() + fin + join + top + tsel + body + how + del;
   }
 

@@ -55,7 +55,7 @@
       + (H.comm ? btn('new', '＋ New Betters Club game', 'bpri bwide') : '')
       + (live.length ? '<h2 class="bh">Open games</h2><div class="blist">' + live.map(row).join('') + '</div>' : '<div class="bbox"><p>' + (H.comm ? 'No game yet. Start one: pick the days, the bankroll and the buy-in.' : 'No game yet. The commissioner starts one.') + '</p></div>')
       + (done.length ? '<h2 class="bh">Final</h2><div class="blist">' + done.map(row).join('') + '</div>' : '')
-      + '<a class="bhow" href="betters-club-video.html?v=312" target="_blank" rel="noopener">▶ Watch: how The Betters Club works (2 min)</a>'
+      + '<a class="bhow" href="betters-club-video.html?v=313" target="_blank" rel="noopener">▶ Watch: how The Betters Club works (2 min)</a>'
       + '<p class="bnote">Play-money bankroll at real sportsbook odds (ESPN lines). Buy-ins and payouts are settled between members, not through Oddable.</p>';
   }
   function season() {
@@ -98,12 +98,17 @@
   }
   const decOf = (p) => 1 + mult(p);
   const slipPrice = () => { const L = SLIP.legs; if (L.length === 1) return L[0].price; const d = L.reduce((t, l) => t * decOf(l.price), 1); return d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)); };
+  function keepSlip() { if (!SLIP) return; const i = document.getElementById('bstake'), r = document.getElementById('breal'); if (i && i.value !== '') SLIP.stake = +i.value || SLIP.stake; if (r) SLIP.real = !!r.checked; } // v313: what was typed survives a repaint
   function slipV(c) {
     const s = SLIP, free = c.my ? c.my.free : 0, st = Number(s.stake) || 0, pr = slipPrice(), win = st > 0 ? Math.round(st * mult(pr) * 100) / 100 : 0, par = s.legs.length > 1;
     const chip = (v, l) => (v >= 1 && v <= free ? '<button type="button" class="bchip" data-a="stake" data-v="' + v + '">' + l + '</button>' : '');
+    if (s.min) return '<div class="bslip bmin"><div class="bsrow"><b>' + (par ? 'Parlay · ' + s.legs.length + ' legs' : 'Bet slip · 1 pick') + '</b><span class="bnum">' + odds(pr) + '</span></div>'
+      + '<p class="bnote">' + (s.legs.length < 6 ? 'Now tap a line in another game below to add it to the parlay.' : '6 legs is the most.') + '</p>'
+      + '<div class="bbtnrow">' + btn('cancelslip', 'Clear', 'bsec') + btn('openslip', par ? 'Open parlay to bet' : 'Open slip to bet', 'bpri') + '</div></div>'; // v313: small slip so the board stays in view while legs are added
     return '<div class="bslip"><div class="bsrow"><b>' + (par ? 'Parlay · ' + s.legs.length + ' legs (' + s.legs.length + ' games)' : 'Bet slip') + '</b><span class="bnum">' + odds(pr) + '</span></div>'
       + s.legs.map((l, i) => '<div class="bleg"><span>' + esc(l.label) + ' <b>' + odds(l.price) + '</b></span><button type="button" class="bx" data-a="rmleg" data-i="' + i + '" aria-label="Remove">✕</button></div>').join('')
       + (par ? '<p class="bnote">Every leg must win. A pushed leg drops out and the rest still pay.</p>' : '')
+      + (s.legs.length < 6 ? btn('minslip', '＋ Add another game (parlay)', 'bsec bwide') : '')
       + '<label class="blab">Bet (you have ' + usd(free) + ' free)<input id="bstake" class="bin" inputmode="decimal" value="' + (st || '') + '" placeholder="$"></label>'
       + '<div class="bbtnrow">' + chip(25, '$25') + chip(50, '$50') + chip(100, '$100') + chip(Math.floor(free * 0.1), '10%') + chip(Math.floor(free * 0.25), '25%') + chip(Math.floor(free * 100) / 100, 'All') + '</div>'
       + '<p class="bwin">To win <b id="bwinv">' + usd(win) + '</b> · paid at ' + odds(pr) + '</p>'
@@ -146,7 +151,7 @@
     const body = tab === 'board' ? boardV(c) : tab === 'mine' ? picksV(c, true) : tab === 'all' ? picksV(c, false) : tab === 'rules' ? rulesV(c) : leaderV(c);
     const fin = c.status === 'final' && c.final ? '<div class="bfinal"><b>Final: 🏆 ' + esc(c.final.rows.filter((r) => r.place === 1).map((r) => r.name).join(' & ')) + '</b><span>' + c.final.rows.filter((r) => r.payout > 0).map((r) => esc(r.name) + ' ' + usd(r.payout)).join(' · ') + '</span></div>' : '';
     const del = c.isComm && !c.picks.length && !c.hidden && c.status !== 'final' ? btn('delete', 'Delete this game', 'bsec bwide') : '';
-    const how = '<a class="bhow" href="betters-club-video.html?v=312" target="_blank" rel="noopener">▶ Watch: how The Betters Club works</a>';
+    const how = '<a class="bhow" href="betters-club-video.html?v=313" target="_blank" rel="noopener">▶ Watch: how The Betters Club works</a>';
     return head('💰 ' + esc(c.name), STN[c.status] + ' · ' + esc(fmtDay(c.start)) + (c.end !== c.start ? ' to ' + esc(fmtDay(c.end)) : '') + ' · ' + c.board.length + ' in', 'The Betters Club') + errBox() + fin + join + top + tsel + body + how + del;
   }
 
@@ -174,7 +179,7 @@
       return run('create', { name: v('bname'), leagues: lgs, start: v('bstart'), end: v('bend'), bankroll: +v('bbank'), buyin: +v('bbuy'), split: v('bsplit'), take: +v('btake'), minGames: +v('bmin') }, (j) => { stack = [stack[0], { t: 'game', id: j.game.id, tab: '' }]; C = j.game; H = null; }); }
     if (a === 'join') return run('join', { id: C.id }, () => { s.tab = ''; note = 'You\'re in. Good luck!'; loadGame(true); });
     if (a.startsWith('tab:')) { s.tab = a.slice(4); SLIP = null; paint(); if (s.tab === 'board') loadGame(true); return; }
-    if (a === 'slip') { const [lg, gid, mkt, side] = b.getAttribute('data-k').split(':'), g = C.slate.games.find((x) => x.gid === gid); if (!g) return; const L = g.lines;
+    if (a === 'slip') { keepSlip(); const [lg, gid, mkt, side] = b.getAttribute('data-k').split(':'), g = C.slate.games.find((x) => x.gid === gid); if (!g) return; const L = g.lines;
       const price = mkt === 'ml' ? L.ml[side] : mkt === 'sp' ? (side === 'home' ? L.sp.ph : L.sp.pa) : L.ou[side], line = mkt === 'sp' ? L.sp[side] : mkt === 'ou' ? L.ou.line : null;
       const label = mkt === 'ml' ? g[side].name + ' to win' : mkt === 'sp' ? g[side].name + ' ' + ln(line) : (side === 'over' ? 'Over ' : 'Under ') + line + ' (' + g.away.abbr + ' @ ' + g.home.abbr + ')';
       SLIP = SLIP || { legs: [], stake: '', real: false }; const i = SLIP.legs.findIndex((l) => l.gid === gid);
@@ -183,6 +188,7 @@
       if (!SLIP.legs.length) SLIP = null; else err = ''; return paint(); }
     if (a === 'rmleg') { SLIP.legs.splice(+b.getAttribute('data-i'), 1); if (!SLIP.legs.length) SLIP = null; return paint(); }
     if (a === 'stake') { SLIP.stake = +b.getAttribute('data-v'); try { document.activeElement.blur(); } catch (e) {} return paint(); }
+    if (a === 'minslip' || a === 'openslip') { if (!SLIP) return; keepSlip(); SLIP.min = a === 'minslip'; return paint(); } // v313
     if (a === 'cancelslip') { SLIP = null; return paint(); }
     if (a === 'place') { const st = +((document.getElementById('bstake') || {}).value || SLIP.stake), real = !!(document.getElementById('breal') || {}).checked; SLIP.stake = st; SLIP.real = real;
       const pr = slipPrice(), what = SLIP.legs.length > 1 ? SLIP.legs.length + '-leg parlay' : SLIP.legs[0].label;
@@ -200,7 +206,7 @@
 
   function css() {
     if (document.getElementById('obankcss')) return; const R = '#obank', st = document.createElement('style'); st.id = 'obankcss';
-    st.textContent = R + '{--gp:var(--panel,#13161d);--gp2:var(--panel2,#1b1f29);--gl:var(--line,#272c38);--gi:var(--ink,#eef0f4);--gm:var(--muted,#8b93a3);--gv:var(--blue,#a78bfa);--gg:var(--green,#4fd18b);--gr:var(--red,#ff5a4d);--hg:linear-gradient(135deg,#7c3aed 0%,#4c1d95 55%,#1b1f29 100%);position:fixed;top:0;right:0;left:0;bottom:0;z-index:46;background:var(--bg,#0a0c10);color:var(--gi);overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}'
+    st.textContent = R + '{--gp:var(--panel,#13161d);--gp2:var(--panel2,#1b1f29);--gl:var(--line,#272c38);--gi:var(--ink,#eef0f4);--gm:var(--muted,#8b93a3);--gv:#8b5cf6;--gg:var(--green,#4fd18b);--gr:var(--red,#ff5a4d);--hg:linear-gradient(135deg,#7c3aed 0%,#4c1d95 55%,#1b1f29 100%);position:fixed;top:0;right:0;left:0;bottom:0;z-index:46;background:var(--bg,#0a0c10);color:var(--gi);overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left}'
       + 'html.cb ' + R + '{--hg:linear-gradient(135deg,#003594 0%,#002b5c 38%,#041e42 74%,#08111f 100%)}' + R + ' *{box-sizing:border-box}' + R + ' .bin0{max-width:1328px;margin:0 auto;padding:0 16px calc(90px + env(safe-area-inset-bottom))}' + R + '.bbusy button{opacity:.65}'
       + R + ' .bhead{margin:0 -16px 12px;padding:max(10px,env(safe-area-inset-top)) 16px 14px;background:var(--hg);border-radius:0 0 26px 26px;color:#fff}' + R + ' .bhead h1{font-size:25px;margin:6px 0 2px;color:#fff;overflow-wrap:anywhere}' + R + ' .bsub{margin:0;color:#e9ddff;font-size:13px}' + R + ' .bback{background:none;border:0;color:#fff;font:inherit;font-weight:600;padding:6px 0;cursor:pointer}'
       + R + ' h2.bh{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--gm);margin:18px 0 8px}' + R + ' button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}' + R + ' .bmut{color:var(--gm);font-size:13px}' + R + ' .bnote{color:var(--gm);font-size:12px;margin:14px 0}'
@@ -216,7 +222,7 @@
       + R + ' .bbtnrow{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}' + R + ' .bbtnrow>button{flex:1;min-width:84px}' + R + ' .bchip{background:var(--gp2);border:1px solid var(--gl);border-radius:999px;padding:8px 12px;min-height:40px;font-weight:700}'
       + R + ' .bgames{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;align-items:start}' + R + ' .bgame{background:var(--gp);border:1px solid var(--gl);border-radius:16px;padding:12px}' + R + ' .bgh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}'
       + R + ' .bmkt{display:grid;grid-template-columns:62px 1fr 1fr;gap:6px;align-items:center;margin:0 0 6px}' + R + ' .bml{font-size:12px;color:var(--gm);font-weight:700}' + R + ' .bodd{display:flex;flex-direction:column;align-items:center;background:var(--gp2);border:1px solid var(--gl);border-radius:10px;padding:6px 4px;min-height:48px}' + R + ' .bodd span{font-size:12px;color:var(--gm)}' + R + ' .bodd b{font-variant-numeric:tabular-nums}' + R + ' .bodd.bon{border-color:var(--gv);background:#7c3aed33}' + R + ' .bodd:disabled{opacity:.45}' + R + ' .bclosed{margin:4px 0 0}'
-      + R + ' .bleg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--gl)}' + R + ' .bx{background:none;border:0;color:var(--gm);font-size:18px;min-width:40px;min-height:40px}' + R + ' .bslip{position:sticky;top:6px;z-index:2;box-shadow:0 8px 24px #0008;margin:0 0 12px;background:var(--gp2);border:1px solid var(--gv);border-radius:14px;padding:12px}' + R + ' .bsrow{display:flex;justify-content:space-between;gap:8px;margin:0 0 8px}' + R + ' .bwin{margin:8px 0;font-size:15px}' + R + ' .bwin b{color:var(--gg)}'
+      + R + ' .bleg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--gl)}' + R + ' .bx{background:none;border:0;color:var(--gm);font-size:18px;min-width:40px;min-height:40px}' + R + ' .bslip{position:sticky;top:6px;z-index:2;max-height:calc(100vh - 150px);overflow:auto;box-shadow:0 8px 24px #0008;margin:0 0 12px;background:var(--gp2);border:1px solid var(--gv);border-radius:14px;padding:12px}' + R + ' .bsrow{display:flex;justify-content:space-between;gap:8px;margin:0 0 8px}' + R + ' .bwin{margin:8px 0;font-size:15px}' + R + ' .bwin b{color:var(--gg)}'
       + R + ' .bpaid{background:var(--gp2);border:1px solid var(--gl);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}' + R + ' .bpaid.bon{border-color:var(--gg);color:var(--gg)}' + R + ' .breal{font-size:11px;font-weight:700;color:#facc15;border:1px solid #facc1588;border-radius:999px;padding:1px 6px}'
       + R + ' .blive{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--gm);margin:0 0 8px}' + R + ' .bdot{width:9px;height:9px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 #ef444488;animation:bpulse 1.6s infinite}@keyframes bpulse{0%{box-shadow:0 0 0 0 #ef444488}100%{box-shadow:0 0 0 10px #ef444400}}' + R + ' .bnowv{display:block;font-size:16px}' + R + ' .bnum .bmut{display:block;font-weight:500;font-size:11px}' + R + ' .blivb{text-align:center;line-height:1.2}' + R + ' .bhow{display:block;text-align:center;margin:14px 0;padding:12px;border:1px dashed var(--gv);border-radius:12px;color:var(--gv);font-weight:700;text-decoration:none}' + R + ' .bfinal{background:var(--gp2);border:1px solid #f5c542;border-radius:14px;padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:4px}' + R + ' .bfinal b{font-size:18px}';
     document.head.appendChild(st);

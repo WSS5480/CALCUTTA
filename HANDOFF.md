@@ -4,6 +4,13 @@ Start here if you are a new AI session picking up this repo. Update this file in
 
 - OLDER HISTORY (everything before v270: change log v141-v194, v152-v269 sections, Groups Phase 1 notes, My Apps .13-.21 notes) lives in `HANDOFF-ARCHIVE.md` at the repo root (moved Nov 17 2026, owner OK'd item 9). Read it only when a task touches that older work.
 
+## OUTAGE Dec 5 2026, 7:25 PM CT: whole-table reads of `oddable_sync` failed (fixed the same evening, server only, no version change)
+- **Seen by Steve:** the Oddable tile in My Apps hung, Groups said "Groups error, try again"; in the logs `betpush tick` / `groups tick` / `wx store` timed out, so bet alerts were not going out. Players' own bets (single-row reads) kept working.
+- **Cause:** `pricelog.js` writes one row an hour, `plog:YYYY-MM-DD-HH`, into the SAME table as the players. `adminUsers()` and `dbIds()` in `sync.js` only left out `lock:` rows, so every bulk read also pulled all price-log rows: 508 rows, 33 MB of JSON by Dec 5 (the 17 real player rows are 0.5 MB). Supabase answered 500 / 521 on every `...&limit=2000` read from about 01:25 UTC Dec 6. Not caused by v305-v309's game rows (they are small); the read simply crossed the size it could serve.
+- **Also wrong because of it:** My Apps' "N using it" counted the price-log rows as players (it said 526; the real number that night was 17).
+- **Fix:** both bulk reads ask the database for player rows only (`id=not.like.*:*`: a player id is 64 hex characters, every shared row has a ':'), with the old reads as fall-backs and the same rule in the JS filter. Test `S9` in `sync.phase1.test.js`.
+- **RULE:** any new kind of shared row in `oddable_sync` must have a ':' in its id, and nothing may read the whole table with `data`. The price log keeps growing about 2 MB a day: nothing reads it in bulk now, but it should get its own table or a 30-day trim (open item, owner not asked yet).
+
 ## START HERE FOR THE NEXT MANAGER SESSION (written Nov 17, 1:45 PM CT; the previous manager session was retired by Steve to save credits)
 - v309 (Dec 5, branch bank-live): Bankroll Challenge RENAMED "The Betters Club" + LIVE standings ("if it ended now"), live bet status, faster settling, group alerts, ?bank= links, explainer video `pics/betters-club-how-it-works.mp4`, read "## v309".
 - v308 (Dec 5, branch bank): BANKROLL CHALLENGE group betting game (real lines at real odds, play bankroll, parlays, pot paid outside, season board), owner + testers until `BANK_PUBLIC=1`, read "## v308".

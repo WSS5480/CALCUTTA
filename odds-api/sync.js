@@ -202,10 +202,14 @@ async function adminUsers(emailOf) {
   // Groups Phase 1: once Groups is ON (many shared 'lock:' rows), ask the database to leave those rows out, so they can never use up the 2,000-row limit.
   // NOT yet checked against the live database: if the filtered query is refused, main's own query (the line after) is used, so the owner dashboard cannot
   // break because of it. While Groups is OFF only main's own query is sent, exactly as before. The JS filter below stays either way.
-  let r = groupsOn() ? await fetch(`${url}/rest/v1/oddable_sync?select=id,updated,data&id=not.like.lock:*&limit=2000`, { headers: hdr(key) }).catch(() => null) : null;
+  // Dec 5 2026 (outage fix): only PLAYER rows are read. A player id is 64 hex characters and never holds ':'; every shared row does ('lock:...', and the
+  // hourly price log 'plog:YYYY-MM-DD-HH' from pricelog.js, which had grown to 508 rows / 33 MB and made this whole-table read fail with 500 / 521: My Apps'
+  // Oddable page, bet alerts and Groups all stopped). The filter is asked of the database; the old reads stay as fall-backs; the JS filter below is the same rule.
+  let r = await fetch(`${url}/rest/v1/oddable_sync?select=id,updated,data&id=not.like.*:*&limit=2000`, { headers: hdr(key) }).catch(() => null);
+  if (!r || !r.ok) r = groupsOn() ? await fetch(`${url}/rest/v1/oddable_sync?select=id,updated,data&id=not.like.lock:*&limit=2000`, { headers: hdr(key) }).catch(() => null) : null;
   if (!r || !r.ok) r = await fetch(`${url}/rest/v1/oddable_sync?select=id,updated,data&limit=2000`, { headers: hdr(key) });
   if (!r.ok) throw new Error('db read ' + r.status);
-  const rows = (await r.json()).filter((x) => !String(x.id).startsWith('lock:')); // shared lock rows are not players
+  const rows = (await r.json()).filter((x) => !String(x.id).includes(':')); // shared rows (lock:, plog:) are not players
   return rows.map((x) => {
     const d = x.data || {}, bets = arr(d.bets), log = d.log || {}, days = {}, N = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
     let w = 0, l = 0, p = 0, risk = 0, pl = 0;
@@ -257,10 +261,11 @@ async function verifyLogin(phone, pin, ip, create) {
 // If the database refuses the 'lock:' filter, the same read is done without it (the JS filter below still removes them).
 async function dbIds() {
   const { url, key } = cfg(), o = { headers: hdr(key), signal: AbortSignal.timeout(15000) };
-  let r = await fetch(`${url}/rest/v1/oddable_sync?select=id&id=not.like.lock:*&limit=5000`, o).catch(() => null);
+  let r = await fetch(`${url}/rest/v1/oddable_sync?select=id&id=not.like.*:*&limit=5000`, o).catch(() => null); // player rows only (no 'lock:' / 'plog:' rows), see adminUsers
+  if (!r || !r.ok) r = await fetch(`${url}/rest/v1/oddable_sync?select=id&id=not.like.lock:*&limit=5000`, { headers: hdr(key), signal: AbortSignal.timeout(15000) }).catch(() => null);
   if (!r || !r.ok) r = await fetch(`${url}/rest/v1/oddable_sync?select=id&limit=5000`, { headers: hdr(key), signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error('db read ' + r.status);
-  return (await r.json()).map((x) => String(x.id)).filter((id) => !id.startsWith('lock:'));
+  return (await r.json()).map((x) => String(x.id)).filter((id) => !id.includes(':'));
 }
 // (1e47e93 also added dbList(prefix); nothing in Groups calls it, so it was not ported.)
 module.exports = { handle, merge, mergeBase, groupsOn, normPhone, verifyLogin, adminUsers, dbGet, dbPut, dbPatchIf, dbIds, ready, noteRow, rowIdFor, setPin, idOf }; // v271: ready / noteRow / rowIdFor / setPin / idOf (acct.js, recover.js)

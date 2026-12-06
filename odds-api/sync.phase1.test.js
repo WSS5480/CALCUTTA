@@ -158,11 +158,24 @@ test('S8 the player list (owner dashboard, My Apps feed) and the id list: if the
   const real = global.fetch, seen = []; let refuse = false;
   global.fetch = async (url, opt) => { seen.push(String(url)); if (refuse && /not\.like/.test(String(url))) return { ok: false, status: 400, json: async () => ({}), text: async () => 'bad filter' }; return real(url, opt); };
   try {
-    delete process.env.GROUPS_ENABLED; const a0 = await NEW.adminUsers(null); assert.deepStrictEqual(seen, ['https://fake.supabase.co/rest/v1/oddable_sync?select=id,updated,data&limit=2000'], 'Groups off: ONE query, main\'s own, exactly as before'); seen.length = 0; const m0 = await MAIN.adminUsers(null); assert.deepStrictEqual(seen, ['https://fake.supabase.co/rest/v1/oddable_sync?select=id,updated,data&limit=2000']); assert.deepStrictEqual(a0, m0); seen.length = 0;
-    process.env.GROUPS_ENABLED = '1'; const a1 = await NEW.adminUsers(null), i1 = await NEW.dbIds(); assert.ok(seen.every((u) => /id=not\.like\.lock:\*/.test(u)), 'the filtered query is tried first');
-    refuse = true; seen.length = 0; const a2 = await NEW.adminUsers(null), i2 = await NEW.dbIds(); assert.strictEqual(seen.length, 4, 'refused, then the plain query'); assert.ok(seen[1].endsWith('oddable_sync?select=id,updated,data&limit=2000'), 'main\'s exact player-list query');
+    delete process.env.GROUPS_ENABLED; const a0 = await NEW.adminUsers(null); assert.deepStrictEqual(seen, ['https://fake.supabase.co/rest/v1/oddable_sync?select=id,updated,data&id=not.like.*:*&limit=2000'], 'Groups off: ONE query, player rows only (Dec 5 2026 outage fix)'); seen.length = 0; const m0 = await MAIN.adminUsers(null); assert.deepStrictEqual(seen, ['https://fake.supabase.co/rest/v1/oddable_sync?select=id,updated,data&limit=2000']); assert.deepStrictEqual(a0, m0); seen.length = 0;
+    process.env.GROUPS_ENABLED = '1'; const a1 = await NEW.adminUsers(null), i1 = await NEW.dbIds(); assert.ok(seen.every((u) => /id=not\.like\.\*:\*/.test(u)), 'the player-rows-only query is tried first and is enough');
+    refuse = true; seen.length = 0; const a2 = await NEW.adminUsers(null), i2 = await NEW.dbIds(); assert.strictEqual(seen.length, 6, 'both filters refused, then the plain query (3 reads each)'); assert.ok(/id=not\.like\.lock:\*/.test(seen[1]), 'the lock-row filter is the second try'); assert.ok(seen[2].endsWith('oddable_sync?select=id,updated,data&limit=2000'), 'main\'s exact player-list query last');
     assert.deepStrictEqual(a2, a1); assert.deepStrictEqual(i2, i1); assert.deepStrictEqual(i1, ['aaaa']); assert.deepStrictEqual(a1.map((u) => u.id), ['aaaa'], 'lock rows are never players, with or without the filter');
     global.fetch = real; assert.deepStrictEqual(await NEW.adminUsers(null), await MAIN.adminUsers(null), 'same player list as main\'s code'); assert.deepStrictEqual(a1, a0);
+  } finally { global.fetch = real; delete process.env.GROUPS_ENABLED; }
+});
+test('S9 (Dec 5 2026 outage) the hourly price-log rows `plog:...` are never players and are never read with the player list, filter or no filter', async () => {
+  Object.keys(DB).forEach((k) => delete DB[k]); DB.aaaa = { id: 'aaaa', updated: 5, data: { bets: [mkBet('1')] } }; DB['lock:grp:X'] = { id: 'lock:grp:X', updated: 1, data: {} };
+  for (let h = 10; h < 20; h++) DB['plog:2026-12-05-' + h] = { id: 'plog:2026-12-05-' + h, updated: h, data: { snaps: [{ big: 'x'.repeat(1000) }] } };
+  const real = global.fetch; let refuse = false;
+  global.fetch = async (url, opt) => { if (refuse && /not\.like/.test(String(url))) return { ok: false, status: 400, json: async () => ({}), text: async () => 'bad filter' }; return real(url, opt); };
+  try {
+    for (const g of [undefined, '1']) for (const rf of [false, true]) {
+      if (g) process.env.GROUPS_ENABLED = g; else delete process.env.GROUPS_ENABLED; refuse = rf;
+      assert.deepStrictEqual((await NEW.adminUsers(null)).map((u) => u.id), ['aaaa'], 'players only (groups ' + g + ', refused ' + rf + ')');
+      assert.deepStrictEqual(await NEW.dbIds(), ['aaaa'], 'ids only (groups ' + g + ', refused ' + rf + ')');
+    }
   } finally { global.fetch = real; delete process.env.GROUPS_ENABLED; }
 });
 (async () => {

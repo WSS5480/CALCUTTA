@@ -73,6 +73,7 @@ Start here if you are a new AI session picking up this repo. Update this file in
 - Local check: serve `pics/` with `python3 -m http.server`, set `localStorage['pics-lg']='cfb'`, open `index.html?mirror=1`. ESPN must be mocked if outbound access is blocked.
 
 ## Decisions (date — decision — why)
+- 2026-12-05 — `DUEL_PUBLIC=1` SET on ODDABLE 8:43 PM CT (owner had a Football Duel "waiting for opponent" his group member could not see; he asked for the member to see the new games). Head-to-Head is now open to every Groups member.
 - 2026-12-05 — `BANK_PUBLIC=1` SET on ODDABLE 8:29 PM CT (owner: his group member could not see The Betters Club; "where all can see the games to pick from"). Every Groups member now sees The Betters Club. `DUEL_PUBLIC` is still unset (Head-to-Head owner + testers only).
 - 2026-12-05 — The group betting game is named "The Betters Club" (owner 6:37 PM CT: "Call it The Betters Club"; spelling as he wrote it). Internal names stay `bank` (routes /bank/*, pics/bank.js, rows lock:bank*, env BANK_PUBLIC / BANK_PUSH) so nothing breaks.
 - 2026-12-05 — Live standings 1-4 (owner 6:34 PM CT: "1-4"): live "if it ended now" board, live status on every bet, settle as soon as ESPN says final (checked from 75 min after kickoff, was 2.5 h), group alerts (live lead change at most once per 20 min per game, big cash >= $100 and >= 10% of the bankroll, final result). Only finals move real bankrolls, the pot and the season board.

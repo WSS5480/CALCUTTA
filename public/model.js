@@ -9,14 +9,15 @@
     const pool = lots.reduce((a, l) => a + l.paid, 0);
 
     // 1) Champion probability: Super Bowl odds with the sportsbook margin removed.
-    const raw = teams.map((t) => american(t.sbOdds));
+    // A team marked elim (mathematically out of the playoffs) has no title or playoff chance at all.
+    const raw = teams.map((t) => (t.elim || !Number.isFinite(t.sbOdds) ? 0 : american(t.sbOdds)));
     const rawSum = raw.reduce((a, b) => a + b, 0);
 
     teams.forEach((t, i) => {
       t.c = raw[i] / rawSum; // P(win Super Bowl)
-      t.m = Math.max(t.playoffPct / 100, t.c); // P(make playoffs), market price
+      t.m = t.elim ? 0 : Math.max(t.playoffPct / 100, t.c); // P(make playoffs), market price
       // Per-playoff-game win chance consistent with c = m * p^4
-      t.p = Math.min(0.99, Math.pow(t.c / t.m, 0.25));
+      t.p = t.m > 0 ? Math.min(0.99, Math.pow(t.c / t.m, 0.25)) : 0;
       t.a1 = t.m * t.p; // P(win a wild-card game)
       t.a2 = t.m * t.p ** 2; // P(win a divisional game)
       t.a3 = t.m * t.p ** 3; // P(win conference) = reach Super Bowl
@@ -34,7 +35,7 @@
     };
     const lg = (x) => Math.log(x / (1 - x));
     const zm = zs(teams.map((t) => lg(Math.min(0.985, Math.max(0.01, t.playoffPct / 100)))));
-    const zc = zs(teams.map((t) => Math.log(t.c)));
+    const zc = zs(teams.map((t) => Math.log(Math.max(t.c, 1e-5))));
     teams.forEach((t, i) => (t.rating = 0.5 * zm[i] + 0.5 * zc[i]));
 
     // 2) Make each round add up to the real number of winners (6 / 4 / 2 / 1)
@@ -52,8 +53,29 @@
       t.a3 = Math.max(t.a3, t.c);
       t.a2 = Math.max(t.a2, t.a3);
     });
-    const ws = teams.reduce((a, t) => a + t.worst, 0);
-    teams.forEach((t) => (t.worst /= ws));
+    // Worst record ("Nalgas"). Late in the season the rough formula above is too soft (a 1-14 team with two
+    // games left is nearly certain), so once every team has played 10+ games play out the games that are left.
+    // Each remaining game is won with the team's own win rate pulled toward 50%. Ties for worst split the prize.
+    const SEASON = teamData.seasonGames || 17;
+    const gpOf = (t) => t.w + t.l + (t.t || 0);
+    if (teams.every((t) => gpOf(t) >= 10 && gpOf(t) <= SEASON)) {
+      let seed = 20261231; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+      const pw = teams.map((t) => (t.w + 0.5 * (t.t || 0) + 3) / (gpOf(t) + 6));
+      const left = teams.map((t) => SEASON - gpOf(t)), base = teams.map((t) => t.w + 0.5 * (t.t || 0));
+      const cnt = teams.map(() => 0), N = 6000;
+      for (let n = 0; n < N; n++) {
+        let lo = Infinity, who = [];
+        for (let i = 0; i < teams.length; i++) {
+          let w = base[i]; for (let g = 0; g < left[i]; g++) if (rnd() < pw[i]) w++;
+          if (w < lo - 1e-9) { lo = w; who = [i]; } else if (Math.abs(w - lo) < 1e-9) who.push(i);
+        }
+        who.forEach((i) => (cnt[i] += 1 / who.length));
+      }
+      teams.forEach((t, i) => (t.worst = cnt[i] / N));
+    } else {
+      const ws = teams.reduce((a, t) => a + t.worst, 0);
+      teams.forEach((t) => (t.worst /= ws));
+    }
 
     // 3) Expected share of the pool per team
     const f = (x) => x.pct / 100;

@@ -138,7 +138,7 @@ td .evb{display:inline-block;width:auto;padding:4px 8px;font-weight:700;color:va
     <h1>Oddable Pool</h1>
     <div class="sub" id="asof">Loading…</div>
     <div class="sub" id="upd">Live scores: waiting…</div>
-    <div class="sub" style="font-size:11px;opacity:.7">App version 20 (violet) · pull down to force refresh</div>
+    <div class="sub" style="font-size:11px;opacity:.7">App version 21 (violet) · pull down to force refresh</div>
     <button id="inst" class="dl">📲 Download App</button> <button id="dl" class="dl">⬇ Download CSV</button>
     <div id="instHelp" class="sub" hidden></div>
   </header>
@@ -211,9 +211,9 @@ function renderStats() {
 function teamBlock(t) {
   return `<div class="team">
     <div class="tn">${t.name}<small>${t.conf}</small></div>
-    <div class="rec">${rec(t)} · ${t.pf - t.pa >= 0 ? '+' : ''}${t.pf - t.pa}</div>
+    <div class="rec">${rec(t)}${t.elim ? ' · eliminated' : t.clinched ? ' · clinched' : ''}${t.pf || t.pa ? ' · ' + (t.pf - t.pa >= 0 ? '+' : '') + (t.pf - t.pa) : ''}</div>
     <div class="bar"><i style="width:${Math.max(2, t.m * 100)}%"></i></div>
-    <div class="row3"><span>Playoffs <b>${pctSmart(t.m)}</b></span><span>Title <b>${pctSmart(t.c)}</b> (${odds(t.sbOdds)})</span><span>Worst record <b>${pctSmart(t.worst)}</b></span></div>
+    <div class="row3"><span>Playoffs <b>${pctSmart(t.m)}</b></span><span>Title <b>${pctSmart(t.c)}</b>${t.elim ? '' : ' (' + odds(t.sbOdds) + ')'}</span><span>Worst record <b>${pctSmart(t.worst)}</b></span></div>
     ${gameLine(t)}
   </div>`;
 }
@@ -228,7 +228,7 @@ function combinedBlock(ts, label, pPlay, pTitle) {
   const sum = (k) => ts.reduce((a, t) => a + t[k], 0);
   return `<div class="team comb">
     <div class="tn">${label}<small>${ts.length} team${ts.length > 1 ? 's' : ''}: ${ts.map((t) => t.abbr).join(' + ')}</small></div>
-    <div class="rec">${w}-${l}${tie ? '-' + tie : ''} · <b>${fmtPct(winPct(ts))}</b> win · ${diff >= 0 ? '+' : ''}${diff}</div>
+    <div class="rec">${w}-${l}${tie ? '-' + tie : ''} · <b>${fmtPct(winPct(ts))}</b> win${ts.some((t) => t.pf || t.pa) ? ' · ' + (diff >= 0 ? '+' : '') + diff : ''}</div>
     <div class="row3"><span>Playoffs (any) <b>${pctSmart(pPlay)}</b></span><span>Avg teams in <b>${sum('m').toFixed(2)}</b></span><span>Title <b>${pctSmart(pTitle)}</b></span><span>Reach SB <b>${pctSmart(sum('a3'))}</b></span><span>Worst record <b>${pctSmart(sum('worst'))}</b></span></div>
   </div>`;
 }
@@ -312,10 +312,10 @@ const EVP = [
   ['sbLoser', 'Loses the Super Bowl', 'sbLoss', 'Chance to reach the Super Bowl and lose'],
   ['champion', 'Wins the Super Bowl', 'c', 'Chance to win the Super Bowl'],
 ];
-const evPct = (x) => (x < 0.0005 ? '<0.1' : x < 0.1 ? (x * 100).toFixed(1) : (x * 100).toFixed(0)) + '%';
+const evPct = (x) => !x ? '0%' : (x < 0.0005 ? '<0.1' : x < 0.1 ? (x * 100).toFixed(1) : (x * 100).toFixed(0)) + '%';
 const evPrize = (k) => M.pool * PAY[k].pct / 100 / (PAY[k].games || 1);
 function evTeamCard(t) {
-  return `<div class="card"><div class="top"><div class="who"><div class="name">${t.name}</div><div class="lot">${rec(t)} · ${t.conf}</div></div><div class="paid"><b>${money(t.ev)}</b><span>expected</span></div></div>
+  return `<div class="card"><div class="top"><div class="who"><div class="name">${t.name}</div><div class="lot">${rec(t)} · ${t.conf}${t.elim ? ' · eliminated from the playoffs' : t.clinched ? ' · clinched a playoff spot' : ''}</div></div><div class="paid"><b>${money(t.ev)}</b><span>expected</span></div></div>${t.elim ? '<div class="note" style="margin:8px 0 0">Out of the playoffs, so every playoff prize is $0. The only prize left for this team is Nalgas (worst record).</div>' : ''}
     ${EVP.map(([k, l, pk, why]) => `<div class="evr"><div>${l}</div><span>${why}: ${evPct(t[pk])} × prize ${money(evPrize(k))}</span><b>${money(t.parts[k] * M.pool)}</b></div>`).join('')}
     <div class="evr tot"><div><b style="text-align:left;font-size:15px;color:var(--ink)">${t.name} total</b></div><span>The six lines above added up</span><b>${money(t.ev)}</b></div></div>`;
 }
@@ -334,7 +334,7 @@ function openEv(key) {
     <div class="note" style="margin:0 0 6px"><b>How to read it.</b> Each line is one prize: the team's chance of winning it, times what that prize pays from the ${money(M.pool)} pool. Add every line for every team and you get the expected payout. It is an average over many seasons, not a promise: most years a team wins far more or far less than this number.</div>
     <div class="evg">${ts.map(evTeamCard).join('')}</div>
     ${ts.length > 1 ? `<div class="card"><div class="evr tot" style="border-top:0"><div><b style="text-align:left;font-size:15px;color:var(--ink)">All ${ts.length} teams</b></div><span>${ts.map((t) => t.abbr + ' ' + money(t.ev)).join(' + ')}</span><b>${money(ev)}</b></div></div>` : ''}
-    <div class="note"><b>Where the chances come from.</b> Playoff and Super Bowl chances are from the odds data loaded in this app (${TD.asOf}, updated ${TD.updated}). Wild-card, divisional and conference chances are this app's own estimate built from those two numbers. "Worst record" is a rough estimate from each team's win-loss record. Prize sizes are on the Payouts tab.</div>
+    <div class="note"><b>Where the chances come from.</b> Playoff and Super Bowl chances are from the odds data loaded in this app (${TD.asOf}, updated ${TD.updated}). Wild-card, divisional and conference chances are this app's own estimate built from those two numbers. "Worst record" plays out each team's remaining games thousands of times from its win-loss record; ties for worst split the prize. Prize sizes are on the Payouts tab.</div>
     <button type="button" class="bk" id="evbk2" style="margin-top:6px">‹ Back</button></div>`;
   document.body.appendChild(d); document.body.style.overflow = 'hidden';
   let pushed = false; try { history.pushState({ ev: 1 }, ''); pushed = true; } catch (e) {}
@@ -564,7 +564,7 @@ async function loadOdds() {
     const j = await r.json();
     if (!j.odds) throw new Error('no odds');
     let changed = false;
-    TD.teams.forEach((t) => { const o = j.odds[t.abbr]; if (Number.isFinite(o) && o !== t.sbOdds) { t.sbOdds = o; changed = true; } });
+    TD.teams.forEach((t) => { const o = j.odds[t.abbr]; if (!t.elim && Number.isFinite(o) && o !== t.sbOdds) { t.sbOdds = o; changed = true; } });
     TD.sources.sbOdds = (j.book === 'draftkings' ? 'DraftKings' : j.book) + ' Super Bowl odds via The Odds API, ' + new Date(j.updated).toLocaleString();
     if (changed) M = Calcutta.compute(TD, LOTS, PAY);
     renderStats(); renderGroups(); renderPicks(); renderCombined(); renderBuyers(); renderTeams(); renderFoot();

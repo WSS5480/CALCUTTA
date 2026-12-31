@@ -17,10 +17,14 @@
       t.c = raw[i] / rawSum; // P(win Super Bowl)
       t.m = t.elim ? 0 : Math.max(t.playoffPct / 100, t.c); // P(make playoffs), market price
       // Per-playoff-game win chance consistent with c = m * p^4
-      t.p = t.m > 0 ? Math.min(0.99, Math.pow(t.c / t.m, 0.25)) : 0;
-      t.a1 = t.m * t.p; // P(win a wild-card game)
-      t.a2 = t.m * t.p ** 2; // P(win a divisional game)
-      t.a3 = t.m * t.p ** 3; // P(win conference) = reach Super Bowl
+      // A No. 1 seed gets a bye: it plays no wild-card game, so it cannot win that prize and needs only 3 wins.
+      // t.bye = chance of the bye (byePct in the data). Solve c = m * (bye*p^3 + (1-bye)*p^4) for p.
+      t.bye = t.elim ? 0 : Math.min(1, Math.max(0, (t.byePct || 0) / 100));
+      t.p = 0;
+      if (t.m > 0) { let lo = 0, hi = 0.99; for (let n = 0; n < 50; n++) { const x = (lo + hi) / 2; if (t.m * (t.bye * x ** 3 + (1 - t.bye) * x ** 4) < t.c) lo = x; else hi = x; } t.p = (lo + hi) / 2; }
+      t.a1 = t.m * (1 - t.bye) * t.p; // P(win a wild-card game)
+      t.a2 = t.m * (t.bye * t.p + (1 - t.bye) * t.p ** 2); // P(win a divisional game)
+      t.a3 = t.m * (t.bye * t.p ** 2 + (1 - t.bye) * t.p ** 3); // P(win conference) = reach Super Bowl
       // Heuristic for "worst record": more losses than wins, and unlikely to make playoffs
       t.worst = Math.exp(0.6 * (t.l - t.w)) * (1 - t.m) ** 2;
       by[t.abbr] = t;
@@ -43,7 +47,7 @@
       for (let n = 0; n < 40; n++) {
         const s = teams.reduce((a, t) => a + t[key], 0);
         const k = target / s;
-        teams.forEach((t) => (t[key] = Math.min(t[key] * k, t.m)));
+        teams.forEach((t) => (t[key] = Math.min(t[key] * k, key === 'a1' ? t.m * (1 - t.bye) : t.m)));
       }
     };
     rescale('a1', pay.wildCard.games);

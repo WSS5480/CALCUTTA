@@ -138,7 +138,7 @@ td .evb{display:inline-block;width:auto;padding:4px 8px;font-weight:700;color:va
     <h1>Oddable Pool</h1>
     <div class="sub" id="asof">Loading…</div>
     <div class="sub" id="upd">Live scores: waiting…</div>
-    <div class="sub" style="font-size:11px;opacity:.7">App version 21 (violet) · pull down to force refresh</div>
+    <div class="sub" style="font-size:11px;opacity:.7">App version 22 (violet) · pull down to force refresh</div>
     <button id="inst" class="dl">📲 Download App</button> <button id="dl" class="dl">⬇ Download CSV</button>
     <div id="instHelp" class="sub" hidden></div>
   </header>
@@ -306,7 +306,7 @@ function renderTeams() {
 // ---- Expected payout drill-down: tap any "Expected payout" to see the math behind it ----
 const EVP = [
   ['nalgas', 'Nalgas (worst record in the NFL)', 'worst', 'Chance to finish with the worst record'],
-  ['wildCard', 'Wins a wild-card game', 'a1', 'Chance to win a wild-card game'],
+  ['wildCard', 'Wins a wild-card game', 'a1', 'Chance to play and win a wild-card game (a No. 1 seed has a bye and cannot win this one)'],
   ['divisional', 'Wins a divisional game', 'a2', 'Chance to win a divisional game'],
   ['conference', 'Wins the conference title', 'a3', 'Chance to win the conference'],
   ['sbLoser', 'Loses the Super Bowl', 'sbLoss', 'Chance to reach the Super Bowl and lose'],

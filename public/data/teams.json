@@ -4,7 +4,8 @@
  "sources": {
   "records": "NFL.com playoff picture, Dec 31 2026 (through Week 16); teams in this week's games update live from ESPN",
   "playoffPct": "NFL.com playoff probabilities, Dec 31 2026; clinched teams 100%, eliminated teams 0%",
-  "sbOdds": "FanDuel Super Bowl LXI odds (via Outkick), Dec 30 2026; eliminated teams have none"
+  "sbOdds": "FanDuel Super Bowl LXI odds (via Outkick), Dec 30 2026; eliminated teams have none",
+  "bye": "Chance of the No. 1 seed (first-round bye): Pro Football Network, Dec 31 2026 (49ers 89%, Bills 92%); the remainder split among the teams still able to catch them is an estimate"
  },
  "teams": [
   {
@@ -18,7 +19,8 @@
    "pa": 0,
    "playoffPct": 100,
    "sbOdds": 400,
-   "clinched": true
+   "clinched": true,
+   "byePct": 92
   },
   {
    "abbr": "NE",
@@ -118,7 +120,8 @@
    "pa": 0,
    "playoffPct": 100,
    "sbOdds": 800,
-   "clinched": true
+   "clinched": true,
+   "byePct": 6
   },
   {
    "abbr": "IND",
@@ -182,7 +185,8 @@
    "pa": 0,
    "playoffPct": 100,
    "sbOdds": 1900,
-   "clinched": true
+   "clinched": true,
+   "byePct": 2
   },
   {
    "abbr": "LV",
@@ -295,7 +299,8 @@
    "pa": 0,
    "playoffPct": 100,
    "sbOdds": 1600,
-   "clinched": true
+   "clinched": true,
+   "byePct": 5.5
   },
   {
    "abbr": "CHI",
@@ -308,7 +313,8 @@
    "pa": 0,
    "playoffPct": 100,
    "sbOdds": 850,
-   "clinched": true
+   "clinched": true,
+   "byePct": 5.5
   },
   {
    "abbr": "CAR",
@@ -373,7 +379,8 @@
    "pa": 0,
    "playoffPct": 100,
    "sbOdds": 255,
-   "clinched": true
+   "clinched": true,
+   "byePct": 89
   },
   {
    "abbr": "SEA",
